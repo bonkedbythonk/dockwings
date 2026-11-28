@@ -222,13 +222,18 @@ final class Health: ObservableObject {
         }
     }
 
-    /// The project on show, every minute: once committed, it goes (and the
-    /// next one, if any, comes up).
+    /// The project on show, every minute: once committed or worked on again,
+    /// it goes (and the next one, if any, comes up).
     private func recheckRepo() {
         guard let shown = repo else { return }
         DispatchQueue.global(qos: .utility).async {
-            let still = HealthChecks.status(URL(fileURLWithPath: shown.path)) != nil
-            DispatchQueue.main.async { MainActor.assumeIsolated { if !still { self.checkRepos() } } }
+            let now = HealthChecks.status(URL(fileURLWithPath: shown.path))
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    // Committed, or worked on again: look for the next one.
+                    if let now, now.untouched >= 86_400 { self.repo = now; self.evaluate() } else { self.checkRepos() }
+                }
+            }
         }
     }
 
