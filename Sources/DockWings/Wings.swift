@@ -152,7 +152,7 @@ final class WingPlan: ObservableObject {
     static let margin: CGFloat = 20
     /// When widgets need the room, the Dock-end margin gives way down to
     /// this first, then the spacing between widgets down to `minSpacing`.
-    static let minDockMargin: CGFloat = 0
+    static let minDockMargin: CGFloat = 12
     static let minSpacing: CGFloat = 12
 
     /// Widest a side's widgets can be, with the Dock-end margin at its smallest.
