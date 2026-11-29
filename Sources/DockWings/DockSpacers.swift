@@ -14,7 +14,7 @@ enum DockSpacers {
     private static var lastRestart = Date.distantPast
 
     static func start() {
-        guard Config.bar else { return }
+        guard Config.bar, !LiveDock.enabled else { return }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             center.addObserver(forName: name, object: nil, queue: .main) { note in

@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var todoPanel: StripPanel!
     private var drawerPanel: StripPanel!
     private var notchPanel: StripPanel!
+    /// The live dock (LiveDock.swift), made the first time it is switched on.
+    private var livePanel: StripPanel?
+    private var liveActive = false
     /// The player widget on the lock screen; empty (and click-through) while unlocked.
     private var buddy: Buddy!
     private var backdrop: NSWindow?
@@ -233,6 +236,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // batteries) and would reshuffle; stay hidden meanwhile, then rise once.
         Presence.shared.shown = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Presence.shared.replay() }
+        // The live dock: on now if switched on; a hidden Dock left by a crash comes back if it's off.
+        if LiveDock.enabled { setLiveDock(true) } else { RealDock.restore() }
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [unowned self] _ in
+            MainActor.assumeIsolated { if LiveDock.enabled != self.liveActive { self.setLiveDock(LiveDock.enabled) } }
+        }
         layout()
         followDock()
         updateClicks()
@@ -369,13 +377,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let b = w[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: b) else { return false }
             return rect.size == screen.frame.size
         }
-        if Notch.shared.fullScreen != full { Notch.shared.fullScreen = full }
+        if Notch.shared.fullScreen != full {
+            Notch.shared.fullScreen = full
+            if liveActive { layout() }
+        }
     }
 
     /// The wings were hidden because the Dock went away (a full-screen app).
     private var concealed = false
 
+    func applicationWillTerminate(_ notification: Notification) {
+        if liveActive { RealDock.restore() }
+    }
+
+    /// Swaps the wings for the live dock (hiding the macOS Dock) or back.
+    private func setLiveDock(_ on: Bool) {
+        liveActive = on
+        if on {
+            RealDock.hide()
+            LiveDock.shared.refresh()
+            if livePanel == nil {
+                let panel = StripPanel(LiveDockView(dock: LiveDock.shared, pointer: LiveDock.shared.pointer, tile: LiveDock.tile))
+                panel.acceptsMouseMovedEvents = true
+                NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [unowned self] _ in
+                    MainActor.assumeIsolated { self.updateVisible() }
+                }
+                livePanel = panel
+            }
+        } else {
+            livePanel?.conceal()
+            RealDock.restore()
+        }
+        Presence.shared.shown = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { Presence.shared.replay() }
+        layout()
+        followDock()
+        updateVisible()
+    }
+
+    /// Live dock: the panel spans the bottom of the screen, tall enough for magnified icons and names;
+    /// the drawers open above the bar.
+    private func layoutLive() {
+        for panel in [musicPanel, todoPanel] { panel?.conceal() }
+        guard let panel = livePanel, let screen = Notch.locate()?.screen ?? NSScreen.screens.first else { return }
+        if Notch.shared.fullScreen {
+            panel.conceal()
+            drawerPanel.conceal()
+            buddy.place(on: nil)
+            return
+        }
+        LiveDock.shared.refresh()
+        let f = screen.frame, tile = LiveDock.tile
+        let bar = tile + 18 + 4
+        pointer.update(box: NSRect(x: f.minX, y: f.minY + 4, width: f.width, height: tile + 18))
+        LiveDock.shared.pointer.ratio = pointer.left.ratio
+        let height = bar + ceil(tile * (pointer.left.ratio - 1)) + 50
+        panel.setRegion(NSRect(x: f.minX, y: f.minY, width: f.width, height: height))
+        if panel.passThrough == false, !barRect.contains(NSEvent.mouseLocation) { panel.passThrough = true }
+        drawerPanel.setRegion(NSRect(x: f.minX, y: f.minY + bar + gap, width: f.width,
+                                     height: screen.visibleFrame.maxY - f.minY - bar - gap))
+        Drawers.shared.dockCenter = f.width / 2
+        let r = barRect
+        buddy.dockIcons = r.width > 0 ? r.minX...r.maxX : nil
+        buddy.place(on: screen)
+        buddy.order(below: drawerPanel)
+    }
+
+    /// The live dock's drawn area on screen.
+    private var barRect: NSRect {
+        guard let panel = livePanel else { return .zero }
+        let b = LiveDock.shared.barFrame
+        return NSRect(x: panel.frame.minX + b.minX, y: panel.frame.maxY - b.maxY, width: b.width, height: b.height)
+    }
+
     private func layout() {
+        if liveActive { layoutLive(); return }
         guard let dock = DockGeometry.usableDock() else {
             for panel in [musicPanel, todoPanel, drawerPanel] { panel?.conceal() }
             buddy.place(on: nil)
@@ -454,9 +530,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Panels take clicks only where they show something.
     private func updateClicks() {
-        // Wings sit in the space the Dock reserves, so they may always take clicks.
-        musicPanel.passThrough = false
-        todoPanel.passThrough = Presence.shared.screenshotThumbnail && !Config.bar
+        // Wings sit in the space the Dock reserves, so they may always take clicks
+        // (unless the live dock replaced them: hidden wings must not catch clicks).
+        musicPanel.passThrough = liveActive
+        todoPanel.passThrough = liveActive || Presence.shared.screenshotThumbnail && !Config.bar
         updateDrawerClicks()
         if Drawers.shared.open != nil { drawerPanel.makeKey() }
     }
@@ -569,7 +646,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var awake = true
 
     private func updateVisible() {
-        let seen = awake && [musicPanel!, todoPanel!].contains { $0.occlusionState.contains(.visible) }
+        let panels = liveActive ? [livePanel].compactMap { $0 } : [musicPanel!, todoPanel!]
+        let seen = awake && panels.contains { $0.occlusionState.contains(.visible) }
         if Presence.shared.visible != seen { Presence.shared.visible = seen }
     }
 
@@ -660,6 +738,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return x > f.minX - 30 && x < f.maxX + 30
         }
         if Config.demo == nil, hovering != music.hovering { music.hovering = hovering }
+        if liveActive, let panel = livePanel {
+            // Magnify while the pointer is down among the icons; elsewhere clicks go through.
+            let bar = barRect
+            let near = mouse.y >= panel.frame.minY && mouse.y <= bar.maxY + 6 && mouse.x > bar.minX - 30 && mouse.x < bar.maxX + 30
+            let x = near ? mouse.x - panel.frame.minX : nil
+            if LiveDock.shared.pointer.x != x { LiveDock.shared.pointer.x = x }
+            panel.passThrough = !bar.contains(mouse)
+            updateDrawerClicks()
+            trackNotch(mouse)
+            return
+        }
         // Only touch the models when something changes: each change redraws a wing.
         let inBand = pointer.inBand(mouse)
         let left = inBand ? mouse.x - musicPanel.frame.minX : nil, right = inBand ? mouse.x - todoPanel.frame.minX : nil

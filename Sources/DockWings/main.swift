@@ -13,6 +13,12 @@ if args.count >= 5, args[1] == "--notify" {
     exit(0)
 }
 
+// `DockWings --restore-dock`: brings the macOS Dock back if the live dock left it hidden.
+if args.count >= 2, args[1] == "--restore-dock" {
+    RealDock.restore(force: true)
+    exit(0)
+}
+
 // `DockWings --claude` (a Claude Code hook) reads the hook's JSON from stdin
 // and passes event, session and project folder to the running app. For a
 // PermissionRequest it then waits for the app's Allow or Deny.
