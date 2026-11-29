@@ -179,11 +179,7 @@ private struct ExtraRows: View {
         Row(symbol: "power", title: "Open at login", detail: "Start DockWings when you log in.") {
             Toggle("", isOn: Binding(get: { p.loginItem }, set: { p.setLogin($0) })).toggleStyle(.switch).labelsHidden()
         }
-        Row(symbol: "dock.rectangle", title: "Live dock", detail: "Replaces the macOS Dock with DockWings' own, live widgets inside. The Dock comes back when this is off or DockWings quits.") {
-            Toggle("", isOn: $liveDock).toggleStyle(.switch).labelsHidden()
-        }
     }
-    @AppStorage("liveDock") private var liveDock = false
 }
 
 /// First-time setup: three short pages.
