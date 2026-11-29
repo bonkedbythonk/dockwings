@@ -92,7 +92,7 @@ final class Music: ObservableObject {
         return min(max(now / duration, 0), 1)
     }
 
-    private(set) var player: String?
+    private var player: String?
     private var scripts: [String: NSAppleScript] = [:]
     private var tide: [AnyHashable: Any] = [:]
 

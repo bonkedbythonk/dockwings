@@ -397,8 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RealDock.hide()
             LiveDock.shared.refresh()
             if livePanel == nil {
-                let panel = StripPanel(LiveDockView(dock: LiveDock.shared, pointer: LiveDock.shared.pointer,
-                                                    models: DockModels(music: music, claude: claude), tile: LiveDock.tile))
+                let panel = StripPanel(LiveDockView(dock: LiveDock.shared, pointer: LiveDock.shared.pointer, tile: LiveDock.tile))
                 panel.acceptsMouseMovedEvents = true
                 NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: panel, queue: .main) { [unowned self] _ in
                     MainActor.assumeIsolated { self.updateVisible() }
@@ -550,10 +549,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Centre of a widget, in the drawer window's coordinates.
     private func drawerAnchor(_ id: String) -> CGFloat? {
-        if liveActive, let panel = livePanel {
-            guard let frame = LiveDock.shared.pointer.frames[id] else { return nil }
-            return panel.frame.minX + frame.midX - drawerPanel.frame.minX
-        }
         guard let side = plan.side(of: id) else { return nil }
         let (wing, panel) = side == .left ? (pointer.left, musicPanel!) : (pointer.right, todoPanel!)
         guard let frame = wing.frames[id] else { return nil }
@@ -749,8 +744,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let near = mouse.y >= panel.frame.minY && mouse.y <= bar.maxY + 6 && mouse.x > bar.minX - 30 && mouse.x < bar.maxX + 30
             let x = near ? mouse.x - panel.frame.minX : nil
             if LiveDock.shared.pointer.x != x { LiveDock.shared.pointer.x = x }
-            let onMusic = x.map { x in LiveDock.shared.pointer.frames["music"].map { $0.minX...$0.maxX ~= x } ?? false } ?? false
-            if Config.demo == nil, onMusic != music.hovering { music.hovering = onMusic }
             panel.passThrough = !bar.contains(mouse)
             updateDrawerClicks()
             trackNotch(mouse)

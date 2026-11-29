@@ -106,15 +106,7 @@ final class LiveDock: ObservableObject {
 struct LiveDockView: View {
     @ObservedObject var dock: LiveDock
     @ObservedObject var pointer: WingPointer
-    let models: DockModels
     let tile: CGFloat
-    @ObservedObject private var presence = Presence.shared
-
-    /// The Claude tile follows the Claude app, or else the last kept app.
-    private var claudeAfter: String? {
-        if dock.entries.contains(where: { $0.bundleID == "com.anthropic.claudefordesktop" }) { return "com.anthropic.claudefordesktop" }
-        return dock.entries.prefix { $0.kind != .divider }.last?.id
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -124,18 +116,11 @@ struct LiveDockView: View {
                     if entry.kind == .divider {
                         Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: tile * 0.8)
                             .padding(.horizontal, 3).padding(.bottom, tile * 0.1 + 7)
-                    } else if let id = entry.bundleID, PlayerSlot.players.contains(id) {
-                        PlayerSlot(entry: entry, dock: dock, pointer: pointer, music: models.music, tile: tile)
                     } else {
                         DockIcon(entry: entry, dock: dock, pointer: pointer, tile: tile)
                     }
-                    if entry.id == claudeAfter {
-                        ClaudeTile(claude: models.claude, tile: tile)
-                    }
                 }
             }
-            .environment(\.ambient, presence.visible)
-            .animation(.spring(duration: 0.35, bounce: 0.1), value: dock.entries)
             .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 3)
@@ -155,14 +140,14 @@ struct LiveDockView: View {
     }
 }
 
-struct IconFrames: PreferenceKey {
+private struct IconFrames: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { $1 }
     }
 }
 
-struct DockIcon: View {
+private struct DockIcon: View {
     let entry: DockEntry
     @ObservedObject var dock: LiveDock
     @ObservedObject var pointer: WingPointer
