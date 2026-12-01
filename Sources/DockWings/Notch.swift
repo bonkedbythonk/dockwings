@@ -887,7 +887,7 @@ private struct MusicCard: View {
                         .buttonStyle(WidgetPress())
                     }
                     Button(action: openDrawer) {
-                        Image(systemName: "list.bullet").font(.system(size: 14, weight: .semibold))
+                        Image(systemName: music.isTide ? "list.bullet" : "arrow.up.forward.app").font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.7)).frame(width: 22, height: 30).contentShape(Rectangle())
                     }
                     .buttonStyle(WidgetPress())
