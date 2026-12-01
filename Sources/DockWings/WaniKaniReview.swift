@@ -531,7 +531,7 @@ struct WaniKaniReviewView: View {
 
     private func meaningInfo(_ s: WKSubject) -> some View {
         section("Meaning") {
-            (Text(s.primaryMeaning).bold() + Text(s.meanings.filter { !$0.primary }.map { ", " + $0.meaning }.joined()))
+            Text("\(Text(s.primaryMeaning).bold())\(s.meanings.filter { !$0.primary }.map { ", " + $0.meaning }.joined())")
                 .font(.system(size: 14))
             if !s.synonyms.isEmpty {
                 Text("Your synonyms: " + s.synonyms.joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(.secondary)

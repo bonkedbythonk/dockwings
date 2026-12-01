@@ -139,8 +139,8 @@ final class WaniKani: ObservableObject {
     }
 
     init() {
-        DispatchQueue.main.async {
-            self.notchFeed = Notch.shared.$alert.sink { [weak self] _ in
+        DispatchQueue.main.async { [weak self] in
+            self?.notchFeed = Notch.shared.$alert.sink { [weak self] _ in
                 DispatchQueue.main.async { self?.syncInNotch() }
             }
         }
