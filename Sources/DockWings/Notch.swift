@@ -908,7 +908,9 @@ private struct MusicCard: View {
         .animation(.smooth(duration: 0.3), value: music.lyric)
     }
 
+    /// The drawer is Tide's (search, lyrics, queue); Music and Spotify open their app.
     private func openDrawer() {
+        guard music.isTide else { return music.openPlayer() }
         withAnimation(.spring(duration: 0.45, bounce: 0.15)) { Notch.shared.expanded.toggle() }
     }
 
