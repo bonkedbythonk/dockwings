@@ -433,7 +433,7 @@ final class Notch: ObservableObject {
 
     /// Test aid (`Demo notch`): a loop of sample alerts.
     func runDemo() {
-        let steps: [(TimeInterval, () -> Void)] = [
+        let steps: [(TimeInterval, @MainActor @Sendable () -> Void)] = [
             (1, { self.post(NotchAlert(id: "claude", icon: .claude(.waiting), title: "dockwings",
                                        subtitle: "Wants to run: swift build", duration: 0, opensCard: true)) }),
             (7, { self.clear("claude") }),

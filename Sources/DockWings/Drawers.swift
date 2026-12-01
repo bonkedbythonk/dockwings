@@ -51,6 +51,7 @@ struct DrawerHost: View {
                 // Full-width base, so the drawer's alignment guide has room.
                 Color.clear.frame(width: g.size.width, height: g.size.height)
                 if let id = drawers.open {
+                    let centre = drawers.anchorX <= 0 ? drawers.dockCenter : drawers.anchorX
                     content(id)
                         .fixedSize()
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { drawers.frame = $0 }
@@ -58,7 +59,6 @@ struct DrawerHost: View {
                         // Centre over the widget using the drawer's real width,
                         // kept 12pt inside the screen.
                         .alignmentGuide(.leading) { d in
-                            let centre = drawers.anchorX <= 0 ? drawers.dockCenter : drawers.anchorX
                             let x = centre - d.width / 2
                             return -min(max(x, 12), g.size.width - d.width - 12)
                         }

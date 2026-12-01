@@ -96,14 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self.trackPointer() }
             return event
         }, NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [unowned self] event in
-            MainActor.assumeIsolated { self.notchGesture(event) || self.swipe(event) ? nil : event }
+            let handled = MainActor.assumeIsolated { self.notchGesture(event) || self.swipe(event) }
+            return handled ? nil : event
         }, NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [unowned self] event in
             // Two-finger tap on the music widget plays or pauses (instead of the wing's menu).
-            MainActor.assumeIsolated {
-                guard music.hovering, musicPanel.frame.contains(NSEvent.mouseLocation) || Notch.shared.showsCard else { return event }
+            let handled = MainActor.assumeIsolated {
+                guard music.hovering, musicPanel.frame.contains(NSEvent.mouseLocation) || Notch.shared.showsCard else { return false }
                 music.playPause()
-                return nil
+                return true
             }
+            return handled ? nil : event
         }] { _ = monitor }
         buddy = Buddy(music: music, claude: claude, latest: latest, batteries: batteries,
                       clipboard: clipboard, todos: todos, wanikani: wanikani)
