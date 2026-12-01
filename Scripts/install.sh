@@ -19,6 +19,10 @@ if [ "${MACOS_MAJOR:-0}" -lt 26 ]; then
     say "DockWings needs macOS 26 or later. This Mac runs $(sw_vers -productVersion)."
     exit 1
 fi
+if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != "1" ]; then
+    say "DockWings needs a Mac with Apple silicon."
+    exit 1
+fi
 
 # Standard (non-admin) accounts can't write /Applications.
 if [ ! -w "$INSTALL_DIR" ]; then

@@ -3,20 +3,15 @@
 # identity so macOS keeps the Accessibility/Reminders grants across rebuilds;
 # falls back to ad-hoc signing (grants then reset on every build).
 # `./build.sh --install` also replaces /Applications/DockWings.app and opens it.
-# `./build.sh --release` builds for Apple silicon and Intel, signs ad-hoc and
+# `./build.sh --release` builds for Apple silicon, signs ad-hoc and
 # leaves out the local buddy packs (Scripts/release.sh uses it).
 set -e
 cd "$(dirname "$0")"
 APP=build/DockWings.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-if [[ $1 == --release ]]; then
-  swift build -c release --arch arm64 --arch x86_64
-  cp .build/out/Products/Release/DockWings "$APP/Contents/MacOS/"
-else
-  swift build -c release
-  cp .build/release/DockWings "$APP/Contents/MacOS/"
-fi
+swift build -c release --arch arm64
+cp "$(swift build -c release --arch arm64 --show-bin-path)/DockWings" "$APP/Contents/MacOS/"
 cp Info.plist "$APP/Contents/"
 cp docs/zsh-hook.zsh "$APP/Contents/Resources/"
 [[ -f art/shimeji_catalog.json ]] && cp art/shimeji_catalog.json "$APP/Contents/Resources/"

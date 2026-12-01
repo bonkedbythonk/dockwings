@@ -34,7 +34,7 @@ Swipe up or down on a wing for more pages when there isn't room for everything. 
 
 ## Install
 
-You need macOS 26 or later. Paste this into Terminal:
+You need a Mac with Apple silicon and macOS 26 or later. Paste this into Terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bonkedbythonk/dockwings/main/Scripts/install.sh | bash
@@ -55,7 +55,7 @@ Download `DockWings.zip` from [Releases](https://github.com/bonkedbythonk/dockwi
 
 ## Disclaimer
 
-Personal project, no support promised. Built and tested on an Apple silicon Mac; the Intel build is untested. Buddy characters are made by their own artists and aren't part of DockWings.
+Personal project, no support promised. Apple silicon only. Buddy characters are made by their own artists and aren't part of DockWings.
 
 ## Building
 
