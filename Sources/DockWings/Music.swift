@@ -467,6 +467,10 @@ struct MusicView: View {
             } catch {}
         }
     }
+    /// The drawer is Tide's (search, lyrics, queue); Music and Spotify open their app.
+    private func openDrawerOrPlayer() {
+        if music.isTide { Drawers.shared.toggle("music") } else { music.openPlayer() }
+    }
     private var lineText: String {
         if !music.isPlaying, music.duration > 0 { return "Paused · " + MusicDrawer.clock(music.position) }
         return lyricsOn && !music.lyric.isEmpty ? music.lyric : music.artist
@@ -475,7 +479,7 @@ struct MusicView: View {
     var body: some View {
         HStack(spacing: 12) {
             cover
-                .tapAction { Drawers.shared.toggle("music") }
+                .tapAction(openDrawerOrPlayer)
                 .id(music.trackKey)
                 .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity),
                                         removal: .scale(scale: 1.15).combined(with: .opacity)))
@@ -505,7 +509,7 @@ struct MusicView: View {
                 }
                 .frame(width: textWidth, alignment: .leading)
                 .clipped()
-                .tapAction { Drawers.shared.toggle("music") }
+                .tapAction(openDrawerOrPlayer)
             }
             .lineLimit(1)
             .truncationMode(.tail)
