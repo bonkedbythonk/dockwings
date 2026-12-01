@@ -4,8 +4,9 @@
 //             no real player or Reminders
 //             notch — a loop of notch alerts
 //   Backdrop: path to an image shown behind the panels (wallpaper test)
-//   Bar:      YES — the wings sit inside the Dock, over runs of spacer tiles
-//             after Finder and before Trash (the Dock needs both)
+//   Bar:      on unless NO — the wings sit inside the Dock, over runs of spacer
+//             tiles after Finder and before Trash (the Dock needs both); NO puts
+//             them in the empty strips beside a normal Dock
 //   NotchStyle: island — alerts in a glass pill below the notch; card — the
 //             compact alert stays black, the card is glass below the notch
 //   Open:     widget id whose drawer opens 1 s after launch (screenshot aid)
@@ -18,7 +19,7 @@ import SwiftUI
 enum Config {
     static let demo = UserDefaults.standard.string(forKey: "Demo")
     static let backdrop = UserDefaults.standard.string(forKey: "Backdrop")
-    static let bar = UserDefaults.standard.bool(forKey: "Bar")
+    static let bar = UserDefaults.standard.object(forKey: "Bar") as? Bool ?? true
     static let notchStyle = UserDefaults.standard.string(forKey: "NotchStyle")
 }
 
