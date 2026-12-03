@@ -11,7 +11,8 @@
 //   changed files haven't been touched for a day (Health only names ones
 //   worked on in the last two weeks; older ones are on purpose).
 // System processes (/System, /usr) and app bundles don't count as servers or
-// sleep blockers worth naming.
+// sleep blockers worth naming, nor do app helpers under
+// ~/Library/Application Support.
 import AppKit
 import ApplicationServices
 import IOKit.pwr_mgt
@@ -119,8 +120,11 @@ enum HealthChecks {
         }
         return ports.compactMap { pid, entry in
             // Started from an app (a terminal, an editor, Claude); one launchd
-            // started is a service on purpose (brew services).
-            guard !isSystem(pid), !isAppBundle(pid), let info = bsd(pid), owner(of: pid, levels: 8) != pid else { return nil }
+            // started is a service on purpose (brew services). One installed
+            // under ~/Library/Application Support is an app's own helper (an
+            // IDE's language server), not a project's server.
+            guard !isSystem(pid), !isAppBundle(pid), !path(pid).contains("/Library/Application Support/"),
+                  let info = bsd(pid), owner(of: pid, levels: 8) != pid else { return nil }
             return Server(pid: pid, port: entry.port, command: entry.command, folder: folder(of: pid),
                           started: Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec)))
         }
