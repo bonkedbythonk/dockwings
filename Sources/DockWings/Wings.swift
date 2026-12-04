@@ -24,9 +24,6 @@ struct WingItem {
     let widest: AnyView
     /// For a widget that can grow: builds it with the spare width on its side.
     var flex: ((CGFloat) -> AnyView)?
-    /// Shown only when it fits on a main page; never sent to a later page
-    /// (the music widget while the song also plays in the notch).
-    var onlyIfRoom = false
     /// A smaller form (icon only) used when the wing is short of room, before
     /// any widget has to move to a later page.
     var compact: AnyView?
@@ -124,7 +121,7 @@ final class WingPlan: ObservableObject {
         // so a small widget fills a gap instead of waiting for a new page.
         var used: [CGFloat] = []
         for item in items.sorted(by: { $0.priority > $1.priority })
-        where item.home == side && placedSide[item.id] == nil && !item.onlyIfRoom {
+        where item.home == side && placedSide[item.id] == nil {
             let width = widths[item.id] ?? 140
             if let i = used.indices.first(where: { used[$0] + Self.minSpacing + width <= room }) {
                 pages[i + 1].append(item)
@@ -212,7 +209,7 @@ final class WingPlan: ObservableObject {
         let ids = Set(items.map(\.id))
         if !crowd.isSubset(of: ids) { compactUntil = [:]; crowd = [] }
         let held = Set(shrinkable.map(\.id).filter { (compactUntil[$0] ?? .distantPast) > now })
-        func missing(_ placed: [String: Side]) -> Int { items.filter { placed[$0.id] == nil && !$0.onlyIfRoom }.count }
+        func missing(_ placed: [String: Side]) -> Int { items.filter { placed[$0.id] == nil }.count }
         func choose(from start: Set<String>) -> (placed: [String: Side], compacted: Set<String>) {
             compacted = start
             let first = place(items).placed
@@ -332,14 +329,12 @@ struct WingSide: View {
             WingItem("health", .left, show: health.issue != nil, priority: health.issue?.critical == true ? 8 : health.issue?.folder != nil || health.issue?.port != nil ? 2 : 5,
                      bump: health.issue?.key) { HealthView(health: health) },
             {
-                // With the Dock bar a playing track lives in the notch; the
-                // Dock keeps the widget too, last in line, when there is room.
-                let alsoInNotch = musicInNotch && music.isPlaying
-                var item = WingItem("music", .left, show: !music.title.isEmpty && !music.idle, priority: alsoInNotch ? 0 : music.settled ? 3 : 6, bump: music.trackKey) {
+                // With the Dock bar a playing track lives in the notch only.
+                let inNotch = musicInNotch && music.isPlaying
+                var item = WingItem("music", .left, show: !music.title.isEmpty && !music.idle && !inNotch, priority: music.settled ? 3 : 6, bump: music.trackKey) {
                     MusicView(music: music, height: pointer.boxHeight)
                 }
                 item.flex = { [music, pointer] extra in AnyView(MusicView(music: music, height: pointer.boxHeight, extra: extra)) }
-                item.onlyIfRoom = alsoInNotch
                 return item
             }(),
             WingItem("claude", .right, show: focus != nil, priority: claudeActive ? 7 : 2, bump: "\(focus?.id ?? "")\(String(describing: focus?.session.state))") { ClaudeView(claude: claude) }
