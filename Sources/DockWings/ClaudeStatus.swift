@@ -46,7 +46,11 @@ final class ClaudeStatus: ObservableObject {
         sessions[id] = s
     }
 
-    @Published private(set) var sessions: [String: Session] = [:]
+    @Published private(set) var sessions: [String: Session] = [:] {
+        didSet { glance.update(.init(id: focus?.id, state: focus?.session.state, count: sessions.count)) }
+    }
+    /// The little the wings need, published only when it changes.
+    let glance = ClaudeGlance()
 
     init() {
         if Config.demo == "a" {
@@ -226,6 +230,22 @@ final class ClaudeStatus: ObservableObject {
         }
         return nil
     }
+}
+
+/// Which chat leads, its state and how many there are. Hook events update a
+/// chat's activity many times a minute; the wings watch this instead of the
+/// sessions so they redraw only when something they place by changes (the
+/// widget itself still follows every step).
+@MainActor
+final class ClaudeGlance: ObservableObject {
+    struct Value: Equatable {
+        var id: String?
+        var state: ClaudeStatus.State?
+        var count = 0
+    }
+    @Published private(set) var value = Value()
+
+    func update(_ next: Value) { if next != value { value = next } }
 }
 
 struct ClaudeView: View {

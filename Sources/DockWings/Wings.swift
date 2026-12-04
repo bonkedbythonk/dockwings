@@ -283,7 +283,9 @@ struct WingSide: View {
     @ObservedObject private var phone = PhoneApps.shared
     @ObservedObject private var music: Music
     @ObservedObject private var weather: Weather
-    @ObservedObject private var claude: ClaudeStatus
+    /// Not observed: the wing redraws on `claudeGlance`, the widget on every step.
+    private let claude: ClaudeStatus
+    @ObservedObject private var claudeGlance: ClaudeGlance
     @ObservedObject private var todos: Todos
     @ObservedObject private var jobs: Jobs
     @ObservedObject private var latest: Latest
@@ -303,7 +305,7 @@ struct WingSide: View {
         self.models = models
         self.plan = plan
         self.pointer = pointer
-        music = models.music; weather = models.weather; claude = models.claude; todos = models.todos
+        music = models.music; weather = models.weather; claude = models.claude; claudeGlance = models.claude.glance; todos = models.todos
         jobs = models.jobs; latest = models.latest; clipboard = models.clipboard; batteries = models.batteries
         wanikani = models.wanikani
         shelf = models.shelf
