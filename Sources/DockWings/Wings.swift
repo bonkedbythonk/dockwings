@@ -340,8 +340,9 @@ struct WingSide: View {
             WingItem("health", .left, show: health.issue != nil, priority: health.issue?.critical == true ? 8 : health.issue?.folder != nil || health.issue?.port != nil ? 2 : 5,
                      bump: health.issue?.key) { HealthView(health: health) },
             {
-                // With the Dock bar a playing track lives in the notch only.
-                let inNotch = musicInNotch && music.isPlaying
+                // With the Dock bar music lives in the notch only, playing or
+                // paused: a bare title in the wing said too little.
+                let inNotch = musicInNotch
                 var item = WingItem("music", .left, show: !music.title.isEmpty && !music.idle && !inNotch, priority: music.settled ? 3 : 6, bump: music.trackKey) {
                     MusicView(music: music, height: pointer.boxHeight)
                 }

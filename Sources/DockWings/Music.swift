@@ -555,14 +555,23 @@ struct MusicView: View {
         .onChange(of: music.hovering) { _, hovering in if hovering, titleTask == nil { scrollTitle() } }
     }
 
-    /// The cover, sized and rounded like a Dock icon (small with the Dock bar); shrinks a little while
+    /// The cover, sized and rounded like a Dock icon; shrinks a little while
     /// paused.
-    private var cover: some View {
-        // Dock bar: a small cover beside the one-line title, not icon-sized.
-        let side = Config.bar ? 28 : height - 26
+    @ViewBuilder private var cover: some View {
+        // Dock bar: a white note like the other widgets' symbols; the cover
+        // is in the drawer and the notch.
+        if Config.bar {
+            Image(systemName: "music.note").font(.system(size: 15, weight: .medium))
+        } else {
+            fullCover
+        }
+    }
+
+    private var fullCover: some View {
+        let side = height - 26
         return ZStack {
             RoundedRectangle(cornerRadius: side * 0.225, style: .continuous).fill(Color(white: 0.2))
-            Image(systemName: "music.note").font(.system(size: Config.bar ? 13 : 20, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+            Image(systemName: "music.note").font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.6))
             if let art = music.art {
                 Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
             }
