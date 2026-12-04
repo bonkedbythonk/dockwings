@@ -474,7 +474,8 @@ struct MusicView: View {
         titleShift = 0
         titleScrolling = false
         let overflow = titleWidth - textWidth
-        guard overflow > 4 else { return }
+        // Dock bar: the title rests truncated like every other widget's.
+        guard overflow > 4, !Config.bar else { return }
         titleTask = Task { @MainActor in
             do {
                 try await Task.sleep(for: .seconds(0.8))

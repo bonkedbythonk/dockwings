@@ -270,6 +270,9 @@ struct ClaudeView: View {
                         // Dock bar: white mark; orange only while it waits for you.
                         ClaudeMark(state: session.state, activity: session.activity, seed: id,
                                    mono: Config.bar && session.state != .waiting)
+                            // Dock bar: smaller, to sit with the one-line text.
+                            .scaleEffect(Config.bar ? 0.7 : 1)
+                            .frame(width: Config.bar ? 24 : 34, height: Config.bar ? 24 : 34)
                         if claude.sessions.count > 1 {
                             Text("\(claude.sessions.count)")
                                 .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
