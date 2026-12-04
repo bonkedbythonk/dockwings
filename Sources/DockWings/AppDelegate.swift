@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var barHoles: [ClosedRange<CGFloat>] = []
     /// Dock bar: the right wing's region on screen (the door's room is in it).
     private var rightWing: NSRect?
+    private var leftWing: NSRect?
 
     /// Space between the Dock and a panel.
     private let gap: CGFloat = 12
@@ -126,8 +127,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 wing.frames.filter { plan.side(of: $0.key) == side }.map { (panel.frame.minX + $0.value.minX)...(panel.frame.minX + $0.value.maxX) }
             }
         }
-        buddy.guestRoom = { [unowned self] in
-            guard Config.bar, let wing = rightWing else { return nil }
+        buddy.guestRoom = { [unowned self] left in
+            guard Config.bar else { return nil }
+            if left {
+                guard let wing = leftWing else { return nil }
+                let ends = pointer.left.frames.filter { plan.side(of: $0.key) == .left }.map { musicPanel.frame.minX + $0.value.maxX }
+                let start = (ends.max() ?? wing.minX) + 20
+                // Our line at the apps' left edge.
+                let end = wing.maxX - WingPlan.barLineInset
+                return end > start ? start...end : nil
+            }
+            guard let wing = rightWing else { return nil }
             let starts = pointer.right.frames.filter { plan.side(of: $0.key) == .right }.map { todoPanel.frame.minX + $0.value.minX }
             let end = (starts.min() ?? wing.maxX) - 20
             // The separator line, just left of the wing (measured at tile size 54).
@@ -294,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let margin: CGFloat = Notch.shared.dragging ? -40 : Notch.shared.hovering ? -12 : -2
         let inArea = notchPanel.alphaValue > 0 && (!Notch.shared.locked || Notch.shared.alert?.id == "music") && shape.insetBy(dx: margin, dy: margin).contains(mouse)
         notchCatch = inArea ? shape.insetBy(dx: margin, dy: margin) : .zero
-        let over = inArea && Notch.shared.alert != nil && !Notch.shared.fullScreen
+        let over = inArea && (Notch.shared.alert != nil || Notch.shared.pausedMusic != nil) && !Notch.shared.fullScreen
         if over != Notch.shared.hovering { Notch.shared.hovering = over }
         // Over the notch the window takes events even with nothing live, so
         // swipes and two-finger taps reach it (the menu bar has nothing there).
@@ -429,8 +439,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             holes[.left] = gaps.leftHoles.map { ($0.minX - leftRegion.minX)...($0.maxX - leftRegion.minX) }
             holes[.right] = gaps.rightHoles.map { ($0.minX - rightRegion.minX)...($0.maxX - rightRegion.minX) }
             rightWing = gaps.rightHoles.isEmpty ? rightRegion : nil
+            leftWing = gaps.leftHoles.isEmpty ? leftRegion : nil
         } else {
             rightWing = nil
+            leftWing = nil
             let leftWidth = d.minX - screen.minX - 2 * gap
             let rightWidth = screen.maxX - d.maxX - 2 * gap
             leftRegion = NSRect(x: d.minX - gap - leftWidth, y: d.minY, width: leftWidth, height: height)

@@ -19,8 +19,9 @@
 // play / pause, volume, Claude needing you / done / denied, notch alerts,
 // headphones, the charger, a download or screenshot, a copy, an app opening,
 // WaniKani reviews done, a todo ticked off, a file dragged (one follows it).
-// Dock bar: when the Dock end of the right wing has stayed empty a while, up
-// to three guests step out of the Dock's separator line there and sit
+// Dock bar: when the Dock end of a wing has stayed empty a while, up to three
+// guests step out of the line there (the Dock's separator on the right, our
+// line on the left) and sit
 // (`doorGuests`, pack paths, else others from the shelf; never ones out); when
 // a widget needs the room they walk back into the line. They only sit: no
 // brain, no reactions, not clickable.
@@ -213,6 +214,27 @@ enum BuddyLog {
 // MARK: One character
 
 @MainActor
+/// One of the lines guests step out of (Dock bar): the Dock's separator
+/// right of the apps, or our line left of them.
+private final class GuestDoor {
+    /// The left wing's door: guests walk out to the left.
+    let left: Bool
+    /// Holds this door's guests; its mask hides them behind the line.
+    let stage = CALayer()
+    let curtain = CALayer()
+    /// Since when the room has been free (guests wait for it to stay so).
+    var roomSince: Date?
+    /// The line (panel x) the guests came out of.
+    var lineX: CGFloat = 0
+    var out = false
+    var guests: [Mascot] = []
+    /// Packs this door sent out (set at once, before they appear), so the
+    /// other door never picks the same ones.
+    var packs: [String] = []
+
+    init(left: Bool) { self.left = left }
+}
+
 private final class Mascot {
     let path: String
     let pack: ShimejiPack
@@ -243,8 +265,9 @@ private final class Mascot {
     var fleeAfter = Date.distantPast
     /// Last reaction to something happening (a few seconds apart at most).
     var reactedAt = Date.distantPast
-    /// Came out of the separator line: walks to a seat and sits, nothing more.
-    var guest = false
+    /// The door (line) it came out of: walks to a seat and sits, nothing more.
+    weak var door: GuestDoor?
+    var guest: Bool { door != nil }
 
     var name: String { pack.name }
     var moves: Moves { pack.moves }
@@ -351,21 +374,14 @@ final class Buddy {
     private var seatingUntil = Date.distantPast
     /// Dock bar: where the widgets are (screen x), so nobody sits on them.
     var widgetSpans: (() -> [ClosedRange<CGFloat>])?
-    /// Dock bar: the empty stretch at the Dock end of the right wing (screen
-    /// x), nil when there is none.
-    var guestRoom: (() -> ClosedRange<CGFloat>?)?
+    /// Dock bar: the empty stretch at the Dock end of a wing (screen x; true
+    /// for the left wing), from its line outward; nil when there is none.
+    var guestRoom: ((Bool) -> ClosedRange<CGFloat>?)?
     private var front: Platform?
     private var frontRead = Date.distantPast
-    private var guests: [Mascot] = []
+    private let doors = [GuestDoor(left: false), GuestDoor(left: true)]
+    private var guests: [Mascot] { doors.flatMap(\.guests) }
     private var guestPacks: [String: ShimejiPack] = [:]
-    /// Holds the guests; its mask hides them left of the line.
-    private let stage = CALayer()
-    private let curtain = CALayer()
-    /// Since when the room has been free (guests wait for it to stay so).
-    private var roomSince: Date?
-    /// The Dock's separator line (panel x) the guests came out of.
-    private var lineX: CGFloat = 0
-    private var guestsOut = false
 
     init(music: Music, claude: ClaudeStatus, latest: Latest, batteries: Batteries,
          clipboard: Clipboard, todos: Todos, wanikani: WaniKani) {
@@ -552,26 +568,36 @@ final class Buddy {
 
     // MARK: Guests
 
-    /// Once a second: brings the guests out when the room has stayed free for
-    /// 10 s, sends them back in as soon as a widget needs it.
+    /// Once a second, for each door: brings guests out when its room has
+    /// stayed free for 10 s, sends them back in as soon as a widget needs it.
     private func checkGuests() {
+        for door in doors { check(door) }
+    }
+
+    private func check(_ door: GuestDoor) {
         let f = panel.frame
-        let room = guestRoom?().map { ($0.lowerBound - f.minX)...($0.upperBound - f.minX) }
+        let room = guestRoom?(door.left).map { ($0.lowerBound - f.minX)...($0.upperBound - f.minX) }
         let slot = size * 1.1
         let fits = room.map { $0.upperBound - $0.lowerBound >= 12 + slot } ?? false
-        roomSince = fits ? (roomSince ?? Date()) : nil
-        if guestsOut {
+        // The line end of the room, and which way is out of the line.
+        let line = room.map { door.left ? $0.upperBound : $0.lowerBound }
+        let out: CGFloat = door.left ? -1 : 1
+        door.roomSince = fits ? (door.roomSince ?? Date()) : nil
+        if door.out {
             // Leave when the room shrinks past a guest or the wing moves.
-            guard let room, fits, abs(room.lowerBound - lineX) < 4,
-                  guests.allSatisfy({ $0.state.position.x + slot / 2 <= room.upperBound }) else { sendGuestsBack(); return }
+            guard let room, let line, fits, abs(line - door.lineX) < 4,
+                  door.guests.allSatisfy({ room.contains($0.state.position.x - out * slot / 2) }) else { sendBack(door); return }
             return
         }
-        guard let room, let since = roomSince, Date().timeIntervalSince(since) >= 10, let y = floor else { return }
-        let count = min(3, Int((room.upperBound - room.lowerBound - 12) / slot))
-        let out = Set(BuddyRoster.paths)
-        // The chosen guests (`doorGuests`, pack paths) in order, else others from the shelf.
+        guard let room, let line, let since = door.roomSince, Date().timeIntervalSince(since) >= 10, let y = floor else { return }
+        // The chosen guests (`doorGuests`, pack paths) in order, else others from
+        // the shelf; each door takes about half, so both sides get some.
         let chosen = UserDefaults.standard.stringArray(forKey: "doorGuests")
-        let picks = (chosen ?? BuddyLibrary.packs().map(\.path).shuffled()).filter { !out.contains($0) }.prefix(count)
+        let share = chosen.map { max(1, ($0.count + 1) / 2) } ?? 2
+        let count = min(share, Int((room.upperBound - room.lowerBound - 12) / slot))
+        // Not a pack already out as a buddy or at the other door.
+        let busy = Set(BuddyRoster.paths + doors.flatMap(\.packs) + guests.map(\.path))
+        let picks = (chosen ?? BuddyLibrary.packs().map(\.path).shuffled()).filter { !busy.contains($0) }.prefix(count)
         let packs = picks.compactMap { path -> (String, ShimejiPack)? in
             if let p = guestPacks[path] { return (path, p) }
             guard let p = ShimejiPack.load(path) else { return nil }
@@ -579,31 +605,33 @@ final class Buddy {
             return (path, p)
         }
         guard !packs.isEmpty else { return }
-        guestsOut = true
-        lineX = room.lowerBound
-        // Guests are only drawn right of the line, so they step out of it.
-        if stage.superlayer == nil { view.layer?.insertSublayer(stage, at: 0) }
+        door.out = true
+        door.packs = packs.map(\.0)
+        door.lineX = line
+        // Guests are only drawn on the room's side of the line, so they step out of it.
+        if door.stage.superlayer == nil { view.layer?.insertSublayer(door.stage, at: 0) }
         without {
-            stage.frame = view.bounds
-            curtain.frame = CGRect(x: lineX, y: 0, width: view.bounds.width - lineX, height: view.bounds.height)
-            curtain.backgroundColor = NSColor.black.cgColor
-            stage.mask = curtain
+            door.stage.frame = view.bounds
+            door.curtain.frame = door.left ? CGRect(x: 0, y: 0, width: line, height: view.bounds.height)
+                                           : CGRect(x: line, y: 0, width: view.bounds.width - line, height: view.bounds.height)
+            door.curtain.backgroundColor = NSColor.black.cgColor
+            door.stage.mask = door.curtain
         }
-        BuddyLog.write("guests come out: \(packs.map(\.1.name))")
-        let behind = lineX - size * 0.7
+        BuddyLog.write("guests come out (\(door.left ? "left" : "right")): \(packs.map(\.1.name))")
+        let behind = line - out * size * 0.7
         for (i, (path, pack)) in packs.enumerated() {
-            let seat = lineX + 12 + slot * (CGFloat(i) + 0.5) + CGFloat.random(in: -6...6)
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.9) { [weak self] in
-                guard let self, self.guestsOut, self.live else { return }
+            let seat = line + out * (12 + slot * (CGFloat(i) + 0.5)) + CGFloat.random(in: -6...6)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.9) { [weak self, weak door] in
+                guard let self, let door, door.out, self.live else { return }
                 let m = Mascot(path: path, pack: pack, at: CGPoint(x: behind, y: y))
-                m.guest = true
+                m.door = door
                 m.placed = true
-                self.stage.addSublayer(m.holder)
-                self.guests.append(m)
+                door.stage.addSublayer(m.holder)
+                door.guests.append(m)
                 self.resize(m)
                 without { m.holder.position = m.state.position }
                 let speed = max(m.moves.action("Walk").speed(size: self.size), self.size * 0.2)
-                self.run(m, [.face(right: true), .move("Walk", to: CGPoint(x: seat, y: y), seconds: Double((seat - behind) / speed)),
+                self.run(m, [.face(right: !door.left), .move("Walk", to: CGPoint(x: seat, y: y), seconds: Double(abs(seat - behind) / speed)),
                              .play(m.moves.has("Sit") ? "Sit" : "Stand", seconds: 0.1)])
             }
         }
@@ -611,34 +639,39 @@ final class Buddy {
 
     /// A guest reached its seat (stays sitting) or the line (goes in).
     private func guestArrived(_ m: Mascot) {
-        guard !guestsOut else { return }
+        guard let door = m.door, !door.out else { return }
         m.holder.removeFromSuperlayer()
-        guests.removeAll { $0 === m }
+        door.guests.removeAll { $0 === m }
     }
 
     /// Back into the line, quickly: a widget is coming.
-    private func sendGuestsBack() {
-        guestsOut = false
-        roomSince = nil
-        BuddyLog.write("guests go back in")
+    private func sendBack(_ door: GuestDoor) {
+        door.out = false
+        door.packs = []
+        door.roomSince = nil
+        guard !door.guests.isEmpty else { return }
+        BuddyLog.write("guests go back in (\(door.left ? "left" : "right"))")
         guard let y = floor else { return }
-        let behind = lineX - size * 0.7
-        for m in guests {
+        let behind = door.lineX + (door.left ? 1 : -1) * size * 0.7
+        for m in door.guests {
             let here = m.position
             stop(m)
             m.state.position = here
             without { m.holder.position = here }
             let gait = m.moves.has("Run") ? "Run" : "Walk"
             let speed = max(m.moves.action(gait).speed(size: size), size * 0.3)
-            run(m, [.face(right: false), .move(gait, to: CGPoint(x: behind, y: y), seconds: Double(max(0, here.x - behind) / speed))])
+            run(m, [.face(right: door.left), .move(gait, to: CGPoint(x: behind, y: y), seconds: Double(abs(here.x - behind) / speed))])
         }
     }
 
     private func clearGuests() {
-        guestsOut = false
-        roomSince = nil
-        for m in guests { stop(m); m.holder.removeFromSuperlayer() }
-        guests = []
+        for door in doors {
+            door.out = false
+            door.packs = []
+            door.roomSince = nil
+            for m in door.guests { stop(m); m.holder.removeFromSuperlayer() }
+            door.guests = []
+        }
     }
 
     // MARK: The world

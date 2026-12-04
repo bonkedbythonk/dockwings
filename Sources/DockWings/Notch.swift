@@ -7,7 +7,7 @@
 // power, heat, downloads (Downloads.swift), the volume and brightness HUD
 // (MediaKeys.swift) and the file tray while dragging. Music, shelf and the
 // rest stay in the wings, except with the Dock bar (`Bar` key): there the
-// playing track lives here, and in full screen music and a Claude chat that
+// playing track lives here (a paused one shows on hover), and in full screen music and a Claude chat that
 // needs you stay too. Otherwise in full screen only the HUD shows. The shape
 // springs out of the notch with outward-curved top corners; content fades
 // in as it settles. The window is fixed, top-centred on the notch; only the
@@ -80,6 +80,9 @@ final class Notch: ObservableObject {
             // (typing answers shouldn't need the pointer up here); a click
             // elsewhere still closes it.
             if !hovering { clicked = false; cardShown = false; if !reviewing { expanded = false } }
+            // A paused track: its card opens on hover over an idle notch and goes when the pointer leaves.
+            if hovering, alert == nil, let paused = pausedMusic { show(paused) }
+            if !hovering, pausedMusic != nil, music == nil, alert?.id == "music" { clear("music") }
             if !hovering, let id = finishWhenLeft { finishWhenLeft = nil; clear(id) }
         }
     }
@@ -300,6 +303,8 @@ final class Notch: ObservableObject {
 
     /// The playing track's alert while it lives in the notch (Dock bar).
     @Published private(set) var music: NotchAlert?
+    /// The paused track (Dock bar): not shown, but hovering the notch opens its card.
+    private(set) var pausedMusic: NotchAlert?
     /// The player, for the music card.
     private(set) var player: Music?
     /// The music card was clicked: the notch grows into the whole player
@@ -333,7 +338,17 @@ final class Notch: ObservableObject {
         var last: (String, String, NSImage?)?
         feeds.append(Publishers.CombineLatest4(music.$isPlaying, music.$title, music.$artist, music.$art)
             .receive(on: RunLoop.main).sink { [unowned self] playing, title, artist, art in
-                guard playing, !title.isEmpty else { last = nil; self.music = nil; expanded = false; clear("music"); return }
+                guard playing, !title.isEmpty else {
+                    last = nil
+                    self.music = nil
+                    self.pausedMusic = title.isEmpty || music.idle ? nil
+                        : NotchAlert(id: "music", icon: art.map { .image($0) } ?? .symbol("music.note", .white),
+                                     title: title, subtitle: artist, duration: 0, action: { music.openPlayer() })
+                    // Paused under the pointer: the card stays, now paused.
+                    if hovering, let paused = self.pausedMusic, alert?.id == "music" { show(paused) } else { expanded = false; clear("music") }
+                    return
+                }
+                self.pausedMusic = nil
                 if let l = last, l.0 == title, l.1 == artist, l.2 === art { return }
                 last = (title, artist, art)
                 let a = NotchAlert(id: "music", icon: art.map { .image($0) } ?? .symbol("music.note", .white),
