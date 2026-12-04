@@ -1,5 +1,5 @@
-// Shared pieces every widget uses: the rise-in transition and the two-line
-// label, so all widgets look and move alike.
+// Shared pieces every widget uses: the rise-in transition, the two-line
+// label and dropping files, so all widgets look and move alike.
 import SwiftUI
 
 extension AnyTransition {
@@ -59,4 +59,20 @@ func ago(_ date: Date) -> String {
     if seconds < 45 { return "just now" }
     if seconds < 3600 { return "\(max(1, seconds / 60))m ago" }
     return "\(seconds / 3600)h ago"
+}
+
+extension View {
+    /// Accepts files dropped from Finder and other apps. The files are read
+    /// from the system drag pasteboard: the empty shelf (and the notch's drop
+    /// state) goes away the moment the mouse button is up, a few ms before the
+    /// drop arrives, and by then SwiftUI's item providers come back empty.
+    /// `perform` runs only when at least one file came.
+    func fileDrop(onTarget: @escaping (Bool) -> Void, perform: @escaping ([URL]) -> Void) -> some View {
+        onDrop(of: [.fileURL], isTargeted: Binding(get: { false }, set: onTarget)) { _ in
+            let urls = NSPasteboard(name: .drag).readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+            guard !urls.isEmpty else { return false }
+            perform(urls)
+            return true
+        }
+    }
 }

@@ -147,10 +147,8 @@ final class WingPlan: ObservableObject {
 
     static let spacing: CGFloat = 26
     /// Dock bar: the left line's distance from the apps (as far as the Dock's
-    /// own separator is from them on the right), and how far widgets keep
-    /// from the apps on that side.
+    /// own separator is from them on the right).
     static let barLineInset: CGFloat = 14
-    static let barLeftDockEnd: CGFloat = 40
     static let margin: CGFloat = 20
     /// When widgets need the room, the Dock-end margin gives way down to
     /// this first, then the spacing between widgets down to `minSpacing`.
@@ -381,8 +379,7 @@ struct WingSide: View {
         let spare = plan.spare(visible, on: side)
         let fit = plan.fit(visible, on: side)
         ZStack(alignment: Alignment(horizontal: side == .left ? .leading : .trailing, vertical: .bottom)) {
-            WingRow(spacing: fit.spacing, margin: WingPlan.margin, fromRight: side == .right, holes: plan.holes[side] ?? [], split: Config.bar,
-                    dockEnd: Config.bar && side == .left ? WingPlan.barLeftDockEnd : WingPlan.margin) {
+            WingRow(spacing: fit.spacing, margin: WingPlan.margin, fromRight: side == .right, holes: plan.holes[side] ?? []) {
                 ForEach(visible, id: \.id) { item in
                     let dark = inkState.dark[item.id] ?? inkState.dark[Ink.key(side)] ?? false
                     (item.flex?(spare) ?? item.view)
@@ -396,8 +393,6 @@ struct WingSide: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("wing")) } action: { pointer.frames[item.id] = $0 }
                         .scaleEffect(pointer.scale(at: pointer.frames[item.id]), anchor: .bottom)
                         .transition(.rise)
-                        // Last, so the row's layout sees it.
-                        .layoutValue(key: CornerItem.self, value: Config.bar && CornerItem.ids.contains(item.id))
                 }
             }
             .frame(height: pointer.boxHeight)
@@ -502,27 +497,14 @@ private struct Hop: ViewModifier {
     }
 }
 
-/// Quiet readings (weather, the Mac, batteries) that sit in the screen
-/// corner with the Dock bar; everything else sits by the apps.
-struct CornerItem: LayoutValueKey {
-    static let defaultValue = false
-    static let ids: Set<String> = ["weather", "mac", "batteries"]
-}
-
 /// A wing's row of widgets, packed from its screen-corner end with `margin`
-/// and `spacing`, vertically centred. With `split` (Dock bar) corner items
-/// pack from the corner and the rest from the Dock end, leaving the gap in
-/// between; when they don't both fit, everything packs from the corner. A
-/// widget that would cover a hole (an app dragged in among the Dock bar's
-/// spacers) moves past it.
+/// and `spacing`, vertically centred. A widget that would cover a hole (an
+/// app dragged in among the Dock bar's spacers) moves past it.
 struct WingRow: Layout {
     var spacing: CGFloat
     var margin: CGFloat
     var fromRight: Bool
     var holes: [ClosedRange<CGFloat>]
-    var split = false
-    /// Gap kept at the Dock end by the group packed there.
-    var dockEnd: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
@@ -533,16 +515,8 @@ struct WingRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         let all = Array(subviews.indices)
-        let corner = all.filter { subviews[$0][CornerItem.self] }
-        let rest = all.filter { !subviews[$0][CornerItem.self] }
-        let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(sizes.count - 1, 0)) * spacing + margin + dockEnd
-        let near = bounds.width - margin
-        if split && !rest.isEmpty && total <= bounds.width {
-            // Corner group from the corner, the rest from the Dock end.
-            if fromRight { pack(corner, leftFrom: near, sizes, subviews, bounds); pack(rest, rightFrom: dockEnd, sizes, subviews, bounds) }
-            else { pack(corner, rightFrom: margin, sizes, subviews, bounds); pack(rest, leftFrom: bounds.width - dockEnd, sizes, subviews, bounds) }
-        } else if fromRight {
-            pack(all, leftFrom: near, sizes, subviews, bounds)
+        if fromRight {
+            pack(all, leftFrom: bounds.width - margin, sizes, subviews, bounds)
         } else {
             pack(all, rightFrom: margin, sizes, subviews, bounds)
         }

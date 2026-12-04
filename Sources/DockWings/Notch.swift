@@ -668,11 +668,8 @@ struct NotchView: View {
             .mask(NotchShape(flare: flare, bottom: bottom))
             if glass, let a = notch.alert { glassBox(a) }
         }
-        .dropDestination(for: URL.self) { urls, _ in
+        .fileDrop(onTarget: { on in if notch.hovering != on { notch.hovering = on } }) { urls in
             notch.onDrop?(urls)
-            return true
-        } isTargeted: { on in
-            if notch.hovering != on { notch.hovering = on }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { notch.frame = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

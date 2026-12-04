@@ -1,6 +1,7 @@
 // File shelf, a widget in the left wing: shows while a file is being
 // dragged, holds dropped files, and lets them be dragged out again. Stays
-// while it holds anything. `dragging` is set by AppDelegate's drag watcher.
+// while it holds anything; a file dragged out somewhere leaves it. `dragging`
+// is set by AppDelegate's drag watcher.
 import SwiftUI
 
 @MainActor
@@ -22,6 +23,19 @@ final class Shelf: ObservableObject {
 
     func add(_ urls: [URL]) {
         for url in urls where !items.contains(url) { items.append(url) }
+    }
+
+    /// A file dragged out: it leaves the shelf once the button is up away
+    /// from where the drag began (dropped somewhere, not just nudged).
+    func dragStarted(_ url: URL) {
+        let start = NSEvent.mouseLocation
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            timer.invalidate()
+            let end = NSEvent.mouseLocation
+            guard hypot(end.x - start.x, end.y - start.y) > 60 else { return }
+            Task { @MainActor in self?.items.removeAll { $0 == url } }
+        }
     }
 }
 
@@ -53,12 +67,20 @@ struct ShelfView: View {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                         .resizable().frame(width: Config.bar ? 24 : 40, height: Config.bar ? 24 : 40)
                         .help(url.lastPathComponent)
-                        .draggable(url)
+                        .onDrag {
+                            shelf.dragStarted(url)
+                            return NSItemProvider(object: url as NSURL)
+                        }
                         .contextMenu { Button("Remove") { shelf.items.removeAll { $0 == url } } }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
                 if shelf.items.count > 4 {
                     Text("+\(shelf.items.count - 4)").font(.system(size: 12, weight: .semibold)).foregroundStyle(ink(0.6))
+                }
+                // Dock bar: which file (or how many), on one line.
+                if Config.bar {
+                    Lines(title: shelf.items.count == 1 ? shelf.items[0].lastPathComponent : "\(shelf.items.count) files",
+                          subtitle: "", maxWidth: 130)
                 }
                 Button { shelf.items.removeAll() } label: {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 22, height: 22)
@@ -73,9 +95,8 @@ struct ShelfView: View {
         .scaleEffect(targeted ? 1.06 : 1, anchor: .bottom)
         .animation(.spring(duration: 0.25, bounce: 0.25), value: targeted)
         .animation(.smooth(duration: 0.3), value: shelf.items)
-        .dropDestination(for: URL.self) { urls, _ in
+        .fileDrop(onTarget: { targeted = $0 }) { urls in
             shelf.add(urls)
-            return true
-        } isTargeted: { targeted = $0 }
+        }
     }
 }
