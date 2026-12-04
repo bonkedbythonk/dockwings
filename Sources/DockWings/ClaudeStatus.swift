@@ -247,7 +247,9 @@ struct ClaudeView: View {
             } label: {
                 HStack(spacing: 10) {
                     ZStack(alignment: .topTrailing) {
-                        ClaudeMark(state: session.state, activity: session.activity, seed: id)
+                        // Dock bar: white mark; orange only while it waits for you.
+                        ClaudeMark(state: session.state, activity: session.activity, seed: id,
+                                   mono: Config.bar && session.state != .waiting)
                         if claude.sessions.count > 1 {
                             Text("\(claude.sessions.count)")
                                 .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
@@ -259,11 +261,14 @@ struct ClaudeView: View {
                     if !compact {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(session.project).font(.system(size: 14, weight: .semibold))
-                            Text(session.activity).font(.system(size: 12))
-                                .foregroundStyle(session.state == .waiting ? AnyShapeStyle(Color(red: 1, green: 0.72, blue: 0.55)) : AnyShapeStyle(ink(0.6)))
-                                .modifier(Shimmer(on: session.state == .working))
-                                .id(session.activity)
-                                .transition(.blurReplace)
+                            // Dock bar: one line; the activity is in the drawer.
+                            if !Config.bar {
+                                Text(session.activity).font(.system(size: 12))
+                                    .foregroundStyle(session.state == .waiting ? AnyShapeStyle(Color(red: 1, green: 0.72, blue: 0.55)) : AnyShapeStyle(ink(0.6)))
+                                    .modifier(Shimmer(on: session.state == .working))
+                                    .id(session.activity)
+                                    .transition(.blurReplace)
+                            }
                         }
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -271,7 +276,7 @@ struct ClaudeView: View {
                         .background(alignment: .leading) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(session.project).font(.system(size: 14, weight: .semibold))
-                                Text(session.activity).font(.system(size: 12))
+                                if !Config.bar { Text(session.activity).font(.system(size: 12)) }
                             }
                             .fixedSize()
                             .hidden()
@@ -391,6 +396,8 @@ struct ClaudeMark: View {
     var seed = ""
     /// The green check badge when done (the notch draws its own).
     var badge = true
+    /// White in place of orange (Dock bar wing).
+    var mono = false
     static let orange = Color(red: 0.85, green: 0.47, blue: 0.34)
 
     enum Kind { case spark, dots, spinner, writing, waiting, done }
@@ -434,9 +441,9 @@ struct ClaudeMark: View {
         TimelineView(schedule) { context in
             let v = variant(at: context.date.addingTimeInterval(0.01))
             ZStack {
-                MarkLayer(kind: kind, variant: v, seed: seed)
+                MarkLayer(kind: kind, variant: v, seed: seed, mono: mono)
                     .frame(width: 34, height: 34)
-                    .id("\(kind)\(v)")
+                    .id("\(kind)\(v)\(mono)")
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                 if state == .done && badge {
                     Image(systemName: "checkmark.circle.fill")
@@ -464,6 +471,7 @@ private struct MarkLayer: NSViewRepresentable {
     let kind: ClaudeMark.Kind
     let variant: Int
     let seed: String
+    let mono: Bool
 
     static func variants(_ kind: ClaudeMark.Kind) -> Int {
         switch kind {
@@ -488,8 +496,8 @@ private struct MarkLayer: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) {}
 
-    private static let orange = NSColor(red: 0.85, green: 0.47, blue: 0.34, alpha: 1).cgColor
-    private static let faint = NSColor(red: 0.85, green: 0.47, blue: 0.34, alpha: 0.2).cgColor
+    private var orange: CGColor { mono ? CGColor(gray: 1, alpha: 0.88) : NSColor(red: 0.85, green: 0.47, blue: 0.34, alpha: 1).cgColor }
+    private var faint: CGColor { mono ? CGColor(gray: 1, alpha: 0.2) : NSColor(red: 0.85, green: 0.47, blue: 0.34, alpha: 0.2).cgColor }
     private static let lengths: [CGFloat] = [1, 0.82, 0.95, 0.78, 0.9, 0.85, 1, 0.8, 0.92, 0.76, 0.88, 0.84]
     private static let angles: [CGFloat] = [0, 4, -3, 2, -5, 3, -2, 5, -4, 1, -3, 4]
     private let c = CGPoint(x: 17, y: 17)
@@ -522,20 +530,20 @@ private struct MarkLayer: NSViewRepresentable {
         layer.add(Self.loop("transform.rotation.z", from: 0, to: -2 * Double.pi, duration: seconds, reverses: false), forKey: "spin")
     }
 
-    private func circle(_ d: CGFloat, at p: CGPoint, color: CGColor = MarkLayer.orange) -> CAShapeLayer {
+    private func circle(_ d: CGFloat, at p: CGPoint, color: CGColor? = nil) -> CAShapeLayer {
         let l = CAShapeLayer()
         l.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: d, height: d), transform: nil)
-        l.fillColor = color
+        l.fillColor = color ?? orange
         l.bounds = CGRect(x: 0, y: 0, width: d, height: d)
         l.position = p
         return l
     }
 
-    private func bar(_ rect: CGRect, color: CGColor = MarkLayer.orange) -> CALayer {
+    private func bar(_ rect: CGRect, color: CGColor? = nil) -> CALayer {
         let l = CALayer()
         l.frame = rect
         l.cornerRadius = min(rect.width, rect.height) / 2
-        l.backgroundColor = color
+        l.backgroundColor = color ?? orange
         return l
     }
 
@@ -563,7 +571,7 @@ private struct MarkLayer: NSViewRepresentable {
             path.addLine(to: CGPoint(x: 0, y: -base))
             path.closeSubpath()
             ray.path = path
-            ray.fillColor = Self.orange
+            ray.fillColor = orange
             holder.addSublayer(ray)
             rays.append(ray)
         }
@@ -575,7 +583,7 @@ private struct MarkLayer: NSViewRepresentable {
 
     private func glyph(_ text: String, size: CGFloat = 26) -> NSImage {
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size, weight: .bold),
-                                                         .foregroundColor: NSColor(cgColor: Self.orange)!]
+                                                         .foregroundColor: NSColor(cgColor: orange)!]
         return NSImage(size: NSSize(width: 34, height: 34), flipped: false) { rect in
             let s = NSAttributedString(string: text, attributes: attributes)
             let size = s.size()
@@ -645,8 +653,8 @@ private struct MarkLayer: NSViewRepresentable {
             }
             spin(ring, seconds: 1.6)
         case (.dots, 3): // a dot reads along a line
-            root.addSublayer(bar(CGRect(x: c.x - 12, y: c.y - 6, width: 24, height: 2), color: Self.faint))
-            root.addSublayer(bar(CGRect(x: c.x - 12, y: c.y + 4, width: 16, height: 2), color: Self.faint))
+            root.addSublayer(bar(CGRect(x: c.x - 12, y: c.y - 6, width: 24, height: 2), color: faint))
+            root.addSublayer(bar(CGRect(x: c.x - 12, y: c.y + 4, width: 16, height: 2), color: faint))
             let dot = circle(6, at: CGPoint(x: c.x - 9, y: c.y - 1))
             root.addSublayer(dot)
             dot.add(Self.keyframes("position.x", [c.x - 9, c.x + 9, c.x + 9, c.x - 9, c.x - 9], [0, 0.4, 0.5, 0.9, 1], duration: 1.6), forKey: "a")
@@ -681,7 +689,7 @@ private struct MarkLayer: NSViewRepresentable {
                 let ring = CAShapeLayer()
                 ring.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 28, height: 28), transform: nil)
                 ring.fillColor = nil
-                ring.strokeColor = Self.orange
+                ring.strokeColor = orange
                 ring.lineWidth = 2
                 ring.bounds = CGRect(x: 0, y: 0, width: 28, height: 28)
                 ring.position = c
@@ -712,7 +720,7 @@ private struct MarkLayer: NSViewRepresentable {
             for i in 0..<3 {
                 let width: CGFloat = i == 2 ? 13 : 20
                 let frame = CGRect(x: c.x - 10, y: c.y + 7 - CGFloat(i) * 7 - 1.5, width: width, height: 3)
-                root.addSublayer(bar(frame, color: Self.faint))
+                root.addSublayer(bar(frame, color: faint))
                 let fill = bar(frame)
                 fill.anchorPoint = CGPoint(x: 0, y: 0.5)
                 fill.frame = frame
@@ -744,7 +752,7 @@ private struct MarkLayer: NSViewRepresentable {
             let line = CAShapeLayer()
             line.path = path
             line.fillColor = nil
-            line.strokeColor = Self.orange
+            line.strokeColor = orange
             line.lineWidth = 2.5
             line.lineCap = .round
             line.frame = root.bounds
@@ -775,7 +783,7 @@ private struct MarkLayer: NSViewRepresentable {
     }
 
     private func glow(_ layer: CALayer) {
-        layer.shadowColor = Self.orange
+        layer.shadowColor = orange
         layer.shadowRadius = 7
         layer.shadowOffset = .zero
         layer.add(Self.loop("shadowOpacity", from: 0.1, to: 0.7, duration: 0.9), forKey: "glow")

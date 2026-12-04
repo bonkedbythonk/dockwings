@@ -141,12 +141,24 @@ struct WeatherView: View {
 
     var body: some View {
         Button { Drawers.shared.toggle("weather") } label: {
-            HStack(spacing: 10) {
-                Image(systemName: weather.symbol)
-                    .symbolRenderingMode(.multicolor)
-                    .font(.system(size: 24))
-                    .contentTransition(.symbolEffect(.replace))
-                Lines(title: "\(weather.temperature ?? 0)°", subtitle: weather.detail, maxWidth: 110)
+            if Config.bar {
+                // Dock bar: a quiet one-line reading in the corner.
+                HStack(spacing: 5) {
+                    Image(systemName: weather.symbol)
+                        .font(.system(size: 13))
+                        .contentTransition(.symbolEffect(.replace))
+                    Text("\(weather.temperature ?? 0)° \(weather.detail)").font(.system(size: 12, weight: .medium))
+                        .lineLimit(1).fixedSize()
+                }
+                .opacity(0.6)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: weather.symbol)
+                        .symbolRenderingMode(.multicolor)
+                        .font(.system(size: 24))
+                        .contentTransition(.symbolEffect(.replace))
+                    Lines(title: "\(weather.temperature ?? 0)°", subtitle: weather.detail, maxWidth: 110)
+                }
             }
         }
         .buttonStyle(WidgetPress())

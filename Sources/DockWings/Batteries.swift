@@ -147,9 +147,30 @@ struct BatteriesView: View {
     @ObservedObject private var health = Health.shared
 
     var body: some View {
-        Button { Drawers.shared.toggle("batteries") } label: { row }
+        Button { Drawers.shared.toggle("batteries") } label: { if Config.bar { quiet } else { row } }
             .buttonStyle(WidgetPress())
             .contextMenu { Button("Bluetooth Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings")!) } }
+    }
+
+    /// Dock bar: one quiet line in the corner, symbol and percent per device.
+    /// A low battery stays red and at full strength.
+    private var quiet: some View {
+        HStack(spacing: 10) {
+            ForEach(batteries.items) { item in
+                let low = item.percent <= 20
+                HStack(spacing: 4) {
+                    Image(systemName: item.symbol).font(.system(size: 12, weight: .medium))
+                    if item.charging { Image(systemName: "bolt.fill").font(.system(size: 8)) }
+                    Text("\(item.percent)%").font(.system(size: 12, weight: .medium)).monospacedDigit()
+                }
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(low ? AnyShapeStyle(Color(red: 1, green: 0.42, blue: 0.38)) : AnyShapeStyle(ink(0.85)))
+                .opacity(low ? 1 : 0.6)
+                .transition(.rise)
+            }
+        }
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: batteries.items)
     }
 
     private var row: some View {

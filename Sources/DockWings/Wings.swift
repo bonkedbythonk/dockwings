@@ -369,17 +369,11 @@ struct WingSide: View {
         let spare = plan.spare(visible, on: side)
         let fit = plan.fit(visible, on: side)
         ZStack(alignment: Alignment(horizontal: side == .left ? .leading : .trailing, vertical: .bottom)) {
-            WingRow(spacing: fit.spacing, margin: WingPlan.margin, fromRight: side == .right, holes: plan.holes[side] ?? []) {
+            WingRow(spacing: fit.spacing, margin: WingPlan.margin, fromRight: side == .right, holes: plan.holes[side] ?? [], split: Config.bar) {
                 ForEach(visible, id: \.id) { item in
                     let dark = inkState.dark[item.id] ?? inkState.dark[Ink.key(side)] ?? false
                     (item.flex?(spare) ?? item.view)
-                        // Inside the Dock (`Bar` key): the Dock's separator line between widgets.
-                        .background(alignment: .leading) {
-                            if Config.bar && item.id != visible.first?.id {
-                                Rectangle().fill(.white.opacity(0.35)).frame(width: 1, height: pointer.boxHeight * 0.62)
-                                    .offset(x: -fit.spacing / 2)
-                            }
-                        }
+                        .layoutValue(key: CornerItem.self, value: Config.bar && CornerItem.ids.contains(item.id))
                         .modifier(Legibility(dark: dark, mixed: inkState.mixed.contains(item.id)))
                         .environment(\.inkDark, dark)
                         .animation(.smooth(duration: 0.6), value: dark)
@@ -486,14 +480,25 @@ private struct Hop: ViewModifier {
     }
 }
 
+/// Quiet readings (weather, the Mac, batteries) that sit in the screen
+/// corner with the Dock bar; everything else sits by the apps.
+struct CornerItem: LayoutValueKey {
+    static let defaultValue = false
+    static let ids: Set<String> = ["weather", "mac", "batteries"]
+}
+
 /// A wing's row of widgets, packed from its screen-corner end with `margin`
-/// and `spacing`, vertically centred. A widget that would cover a hole (an
-/// app dragged in among the Dock bar's spacers) moves past it.
+/// and `spacing`, vertically centred. With `split` (Dock bar) corner items
+/// pack from the corner and the rest from the Dock end, leaving the gap in
+/// between; when they don't both fit, everything packs from the corner. A
+/// widget that would cover a hole (an app dragged in among the Dock bar's
+/// spacers) moves past it.
 struct WingRow: Layout {
     var spacing: CGFloat
     var margin: CGFloat
     var fromRight: Bool
     var holes: [ClosedRange<CGFloat>]
+    var split = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
@@ -503,22 +508,41 @@ struct WingRow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        if fromRight {
-            var x = bounds.width - margin
-            for i in subviews.indices.reversed() {
-                let w = sizes[i].width
-                if let hole = holes.first(where: { x - w < $0.upperBound + spacing / 2 && x > $0.lowerBound - spacing / 2 }) { x = hole.lowerBound - spacing }
-                subviews[i].place(at: CGPoint(x: bounds.minX + x - w, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[i]))
-                x -= w + spacing
-            }
+        let all = Array(subviews.indices)
+        let corner = all.filter { subviews[$0][CornerItem.self] }
+        let rest = all.filter { !subviews[$0][CornerItem.self] }
+        let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(sizes.count - 1, 0)) * spacing + 2 * margin
+        let near = bounds.width - margin
+        if split && !rest.isEmpty && total <= bounds.width {
+            // Corner group from the corner, the rest from the Dock end.
+            if fromRight { pack(corner, leftFrom: near, sizes, subviews, bounds); pack(rest, rightFrom: margin, sizes, subviews, bounds) }
+            else { pack(corner, rightFrom: margin, sizes, subviews, bounds); pack(rest, leftFrom: near, sizes, subviews, bounds) }
+        } else if fromRight {
+            pack(all, leftFrom: near, sizes, subviews, bounds)
         } else {
-            var x = margin
-            for i in subviews.indices {
-                let w = sizes[i].width
-                if let hole = holes.first(where: { x < $0.upperBound + spacing / 2 && x + w > $0.lowerBound - spacing / 2 }) { x = hole.upperBound + spacing }
-                subviews[i].place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[i]))
-                x += w + spacing
-            }
+            pack(all, rightFrom: margin, sizes, subviews, bounds)
+        }
+    }
+
+    /// Places `indices` (in screen order) leftwards, the last one's right edge at `x`.
+    private func pack(_ indices: [Int], leftFrom start: CGFloat, _ sizes: [CGSize], _ subviews: Subviews, _ bounds: CGRect) {
+        var x = start
+        for i in indices.reversed() {
+            let w = sizes[i].width
+            if let hole = holes.first(where: { x - w < $0.upperBound + spacing / 2 && x > $0.lowerBound - spacing / 2 }) { x = hole.lowerBound - spacing }
+            subviews[i].place(at: CGPoint(x: bounds.minX + x - w, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[i]))
+            x -= w + spacing
+        }
+    }
+
+    /// Places `indices` (in screen order) rightwards, the first one's left edge at `x`.
+    private func pack(_ indices: [Int], rightFrom start: CGFloat, _ sizes: [CGSize], _ subviews: Subviews, _ bounds: CGRect) {
+        var x = start
+        for i in indices {
+            let w = sizes[i].width
+            if let hole = holes.first(where: { x < $0.upperBound + spacing / 2 && x + w > $0.lowerBound - spacing / 2 }) { x = hole.upperBound + spacing }
+            subviews[i].place(at: CGPoint(x: bounds.minX + x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(sizes[i]))
+            x += w + spacing
         }
     }
 }

@@ -468,7 +468,39 @@ struct WaniKaniView: View {
         return wk.goal == 0 ? 1 : min(Double(wk.lessonsToday) / Double(wk.goal), 1)
     }
 
+    /// Dock bar at rest: plain white glyph and one line, no tile or ring.
+    /// Mid-review the coloured tile stays.
+    private var quiet: Bool { Config.bar && !wk.reviewing }
+
     var body: some View {
+        if quiet { quietBody } else { tileBody }
+    }
+
+    private var quietBody: some View {
+        HStack(spacing: 8) {
+            Text(idle?.characters ?? "鰐").font(.system(size: 17, weight: .medium)).foregroundStyle(ink(0.88))
+                .lineLimit(1).fixedSize()
+                .background { if wk.celebrating { GoldBurst() } }
+            if !compact {
+                Text(title).font(.system(size: 14, weight: .semibold)).contentTransition(.numericText())
+                    .lineLimit(1)
+                    // The idle item changes every few minutes; a fixed width keeps
+                    // the wing from re-flowing.
+                    .frame(width: idle == nil ? nil : 150, alignment: .leading)
+            }
+        }
+        .tapAction { WaniKani.shared.openInNotch() }
+        .contextMenu { menu }
+        .animation(.spring(duration: 0.4, bounce: 0.2), value: wk.reviews)
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button("Start Reviews") { wk.open("subjects/review") }
+        Button("Start Lessons") { wk.startLessons() }
+        Button("Refresh") { wk.refresh() }
+    }
+
+    private var tileBody: some View {
         HStack(spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -504,11 +536,7 @@ struct WaniKaniView: View {
             }
         }
         .tapAction { if Config.bar { WaniKani.shared.openInNotch() } else { Drawers.shared.toggle("wanikani") } }
-        .contextMenu {
-            Button("Start Reviews") { wk.open("subjects/review") }
-            Button("Start Lessons") { wk.startLessons() }
-            Button("Refresh") { wk.refresh() }
-        }
+        .contextMenu { menu }
         .animation(.spring(duration: 0.4, bounce: 0.2), value: wk.reviews)
     }
 
