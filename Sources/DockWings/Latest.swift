@@ -122,11 +122,17 @@ struct LatestView: View {
     var body: some View {
         if let item = latest.item {
             HStack(spacing: 10) {
-                Tile(side: 44) {
-                    if let thumb = latest.thumbnail {
-                        Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path)).resizable().padding(4)
+                if Config.bar {
+                    // Dock bar: a white symbol like the other widgets, no thumbnail.
+                    Image(systemName: item.isScreenshot ? "camera.viewfinder" : "arrow.down.circle")
+                        .font(.system(size: 15, weight: .medium))
+                } else {
+                    Tile(side: 44) {
+                        if let thumb = latest.thumbnail {
+                            Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fill)
+                        } else {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path)).resizable().padding(4)
+                        }
                     }
                 }
                 Lines(title: item.url.lastPathComponent,

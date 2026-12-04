@@ -34,7 +34,12 @@ struct ShelfView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if shelf.items.isEmpty {
+            if shelf.items.isEmpty && Config.bar {
+                // Dock bar: a white symbol and one line, like the other widgets.
+                Image(systemName: "tray.and.arrow.down").font(.system(size: 15, weight: .medium))
+                    .opacity(targeted ? 1 : 0.85)
+                Lines(title: "Drop to keep", subtitle: "", maxWidth: 110)
+            } else if shelf.items.isEmpty {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .strokeBorder(ink(targeted ? 0.95 : 0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
@@ -44,8 +49,9 @@ struct ShelfView: View {
                 Lines(title: "Drop to keep", subtitle: "File shelf", maxWidth: 110)
             } else {
                 ForEach(shelf.items.suffix(4), id: \.self) { url in
+                    // Dock bar: small file icons (still draggable) beside one-line widgets.
                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                        .resizable().frame(width: 40, height: 40)
+                        .resizable().frame(width: Config.bar ? 24 : 40, height: Config.bar ? 24 : 40)
                         .help(url.lastPathComponent)
                         .draggable(url)
                         .contextMenu { Button("Remove") { shelf.items.removeAll { $0 == url } } }
