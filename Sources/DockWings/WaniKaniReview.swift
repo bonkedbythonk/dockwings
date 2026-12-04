@@ -8,8 +8,8 @@
 // after a right answer Tab opens it. Sending needs a token with the
 // reviews:create permission; a failed send stays queued and is retried.
 // The session lives in its own object, so typing never redraws the wings,
-// and survives closing the drawer. `Demo a` uses fixed items and sends nothing;
-// test key `Review <answer>` (demo only) answers the first question.
+// and survives closing the drawer. The Done screen closes itself after 3 s.
+// `Demo a` uses fixed items and sends nothing; test key `Review <answer>` (demo only) answers the first question.
 import AppKit
 import AVFoundation
 import SwiftUI
@@ -221,7 +221,11 @@ final class WKReview: ObservableObject {
     private func next() {
         input = ""; verdict = nil; message = nil; showInfo = false
         guard !batch.isEmpty else {
-            if order.isEmpty { phase = .finished; card = nil; send(); WaniKani.shared.refresh() } else { phase = .loading; card = nil }
+            if order.isEmpty {
+                phase = .finished; card = nil; send(); WaniKani.shared.refresh()
+                // The Done screen shows for a moment, then closes as Back does.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.phase == .finished { self.quit() } }
+            } else { phase = .loading; card = nil }
             return
         }
         let others = batch.indices.filter { batch[$0].assignment != card?.assignment }
