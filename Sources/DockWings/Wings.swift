@@ -245,6 +245,7 @@ final class WingPlan: ObservableObject {
             guard compacted.contains(item.id), let small = item.compact else { return item }
             var item = item
             item.view = small
+            item.flex = nil
             return item
         }
         let home = shown.filter { $0.home == side && placed[$0.id] == side }
@@ -329,10 +330,13 @@ struct WingSide: View {
             // it holds files it stays in view.
             WingItem("shelf", .left, show: shelf.visible, priority: shelf.dragging ? 9 : 7,
                      bump: shelf.items.count) { ShelfView(shelf: shelf) },
-            WingItem("wanikani", .left, show: wanikani.connected && !wanikani.inNotch,
-                     priority: wanikani.reviewing ? 8 : wanikani.celebrating ? 7 : !wanikani.hasWork ? 1 : wanikani.nudging ? 5 : 4,
-                     bump: "\(wanikani.doneToday)\(wanikani.lessonsToday)\(wanikani.nudging)\(wanikani.celebrating)\(wanikani.reviewing)") { WaniKaniView(wk: wanikani) }
-                .compact { WaniKaniView(wk: wanikani, compact: true) },
+            {
+                let item = WingItem("wanikani", .left, show: wanikani.connected && !wanikani.inNotch,
+                                    priority: wanikani.reviewing ? 8 : wanikani.celebrating ? 7 : !wanikani.hasWork ? 1 : wanikani.nudging ? 5 : 4,
+                                    bump: "\(wanikani.doneToday)\(wanikani.lessonsToday)\(wanikani.nudging)\(wanikani.celebrating)\(wanikani.reviewing)") { WaniKaniView(wk: wanikani) }
+                // With the Dock bar WaniKani stays full; music shrinks instead.
+                return Config.bar ? item : item.compact { WaniKaniView(wk: wanikani, compact: true) }
+            }(),
             WingItem("health", .left, show: health.issue != nil, priority: health.issue?.critical == true ? 8 : health.issue?.folder != nil || health.issue?.port != nil ? 2 : 5,
                      bump: health.issue?.key) { HealthView(health: health) },
             {
@@ -342,7 +346,7 @@ struct WingSide: View {
                     MusicView(music: music, height: pointer.boxHeight)
                 }
                 item.flex = { [music, pointer] extra in AnyView(MusicView(music: music, height: pointer.boxHeight, extra: extra)) }
-                return item
+                return Config.bar ? item.compact { MusicView(music: music, height: pointer.boxHeight, compact: true) } : item
             }(),
             WingItem("claude", .right, show: focus != nil, priority: claudeActive ? 7 : 2, bump: "\(focus?.id ?? "")\(String(describing: focus?.session.state))") { ClaudeView(claude: claude) }
                 .compact { ClaudeView(claude: claude, compact: true) },

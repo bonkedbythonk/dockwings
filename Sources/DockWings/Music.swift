@@ -445,6 +445,8 @@ struct MusicView: View {
     let height: CGFloat
     /// Spare room on this side the widget may grow into (lyrics, title).
     var extra: CGFloat = 0
+    /// Narrow form for a full wing: cover and a short title.
+    var compact = false
 
     /// Settings switch: the current lyric line instead of the artist.
     @AppStorage("musicLyrics") private var lyricsOn = true
@@ -452,6 +454,7 @@ struct MusicView: View {
     /// lyrics, else only as far as the title needs. Paused it is a bit
     /// narrower so it can share a page with another widget.
     private var textWidth: CGFloat {
+        if compact { return 90 }
         guard !music.settled else { return 155 }
         let wanted = lyricsOn && !music.lyrics.isEmpty ? 190 : max(0, titleWidth - 170)
         return 170 + min(extra, wanted, 190)
