@@ -520,10 +520,7 @@ struct BuddyDrawer: View {
         .frame(width: 510, height: 450)
         .card()
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(targeted ? 0.5 : 0), lineWidth: 2))
-        .dropDestination(for: URL.self) { urls, _ in
-            add(urls)
-            return true
-        } isTargeted: { targeted = $0 }
+        .fileDrop(onTarget: { targeted = $0 }) { urls in add(urls) }
     }
 
     /// Rows of six characters standing on a shared hairline.
