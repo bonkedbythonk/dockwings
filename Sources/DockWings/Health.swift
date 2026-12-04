@@ -416,7 +416,25 @@ struct MacView: View {
     @ObservedObject var health: Health
 
     var body: some View {
-        Button { Drawers.shared.toggle("mac") } label: {
+        Button { Drawers.shared.toggle("mac") } label: { if Config.bar { quiet } else { full } }
+        .buttonStyle(WidgetPress())
+        .contextMenu { Button("Open Activity Monitor") { HealthView.openActivityMonitor() } }
+    }
+
+    /// Dock bar: one quiet line in the corner; red and full strength when it needs charging.
+    private var quiet: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "laptopcomputer").font(.system(size: 12, weight: .medium))
+            Text(health.batteryTime.map { $0.replacingOccurrences(of: " to 20%", with: "") } ?? "On power")
+                .font(.system(size: 12, weight: .medium)).monospacedDigit()
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .foregroundStyle(health.needsCharge ? AnyShapeStyle(Color(red: 1, green: 0.42, blue: 0.38)) : AnyShapeStyle(ink(0.85)))
+        .opacity(health.needsCharge ? 1 : 0.6)
+    }
+
+    private var full: some View {
             HStack(spacing: 10) {
                 Image(systemName: "laptopcomputer").font(.system(size: 20, weight: .medium)).frame(width: 30)
                 VStack(alignment: .leading, spacing: 3) {
@@ -436,9 +454,6 @@ struct MacView: View {
                 .lineLimit(1)
                 .fixedSize()
             }
-        }
-        .buttonStyle(WidgetPress())
-        .contextMenu { Button("Open Activity Monitor") { HealthView.openActivityMonitor() } }
     }
 }
 

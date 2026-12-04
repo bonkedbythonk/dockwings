@@ -48,10 +48,19 @@ struct JobView: View {
     var body: some View {
         if let job = jobs.job {
             HStack(spacing: 10) {
-                Image(systemName: job.success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .font(.system(size: 26))
-                    .foregroundStyle(.white, job.success ? Color(red: 0.2, green: 0.78, blue: 0.4) : Color(red: 0.95, green: 0.3, blue: 0.3))
-                    .symbolEffect(.bounce, value: job.date)
+                Group {
+                    if Config.bar {
+                        // Dock bar: white check; red only when it failed.
+                        Image(systemName: job.success ? "checkmark.circle" : "xmark.circle.fill")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(job.success ? AnyShapeStyle(ink(0.88)) : AnyShapeStyle(Color(red: 0.95, green: 0.3, blue: 0.3)))
+                    } else {
+                        Image(systemName: job.success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .font(.system(size: 26))
+                            .foregroundStyle(.white, job.success ? Color(red: 0.2, green: 0.78, blue: 0.4) : Color(red: 0.95, green: 0.3, blue: 0.3))
+                    }
+                }
+                .symbolEffect(.bounce, value: job.date)
                 Lines(title: job.command,
                       subtitle: (job.success ? "Done in " : "Failed after ") + Self.duration(job.seconds),
                       maxWidth: 150)

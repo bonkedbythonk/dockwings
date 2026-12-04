@@ -132,8 +132,11 @@ struct TodoView: View {
                 Button { Drawers.shared.toggle("todo") } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(first.title).font(.system(size: 14, weight: .semibold))
-                        Text(todos.items.count > 1 ? "\(todos.items.count - 1) more" : "Reminders")
-                            .font(.system(size: 12)).foregroundStyle(ink(0.6))
+                        // Dock bar: one line; the rest is in the drawer.
+                        if !Config.bar {
+                            Text(todos.items.count > 1 ? "\(todos.items.count - 1) more" : "Reminders")
+                                .font(.system(size: 12)).foregroundStyle(ink(0.6))
+                        }
                     }
                     .lineLimit(1)
                     .truncationMode(.tail)

@@ -20,7 +20,8 @@ private struct Rise: ViewModifier {
     }
 }
 
-/// Bold first line, dimmer second line, both truncating.
+/// Bold first line, dimmer second line, both truncating. With the Dock bar
+/// only the first line shows; the rest is in the drawer.
 struct Lines: View {
     let title: String
     let subtitle: String
@@ -29,7 +30,7 @@ struct Lines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title).font(.system(size: 14, weight: .semibold))
-            Text(subtitle).font(.system(size: 12)).foregroundStyle(ink(0.6))
+            if !Config.bar { Text(subtitle).font(.system(size: 12)).foregroundStyle(ink(0.6)) }
         }
         .lineLimit(1)
         .truncationMode(.tail)

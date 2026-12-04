@@ -487,7 +487,9 @@ struct MusicView: View {
             VStack(alignment: .leading, spacing: 4) {
                 VStack(alignment: .leading, spacing: 4) {
                     Group {
-                        if titleScrolling {
+                        if Config.bar, let scrub = music.scrub {
+                            Text("Seek to " + MusicDrawer.clock(scrub * music.duration))
+                        } else if titleScrolling {
                             Text(music.title).fixedSize().offset(x: titleShift)
                                 .frame(width: textWidth, alignment: .leading).clipped()
                         } else {
@@ -495,8 +497,10 @@ struct MusicView: View {
                         }
                     }
                     .font(.system(size: 14, weight: .semibold))
-                    // The lyric line when there is one, else the artist.
-                    HStack(spacing: 6) {
+                    // The lyric line when there is one, else the artist. Not
+                    // with the Dock bar: one line there (while seeking it
+                    // shows the seek time in place of the title).
+                    if !Config.bar { HStack(spacing: 6) {
                         EqualizerBars(playing: music.isPlaying, live: music.live)
                         Text(music.scrub.map { "Seek to " + MusicDrawer.clock($0 * music.duration) + " / " + MusicDrawer.clock(music.duration) }
                              ?? lineText)
@@ -505,7 +509,7 @@ struct MusicView: View {
                             .id(lineText)
                             .transition(.asymmetric(insertion: .offset(y: 8).combined(with: .opacity),
                                                     removal: .offset(y: -8).combined(with: .opacity)))
-                    }
+                    } }
                 }
                 .frame(width: textWidth, alignment: .leading)
                 .clipped()

@@ -98,7 +98,8 @@ struct ClipboardView: View {
         if let latest = clipboard.entries.first {
             Button { Drawers.shared.toggle("clipboard") } label: {
                 HStack(spacing: 10) {
-                    Tile { Image(systemName: "doc.on.clipboard").font(.system(size: 17, weight: .medium)) }
+                    if Config.bar { Image(systemName: "doc.on.clipboard").font(.system(size: 15, weight: .medium)) }
+                    else { Tile { Image(systemName: "doc.on.clipboard").font(.system(size: 17, weight: .medium)) } }
                     Lines(title: latest.text.replacingOccurrences(of: "\n", with: " "),
                           subtitle: clipboard.entries.count > 1 ? "Copied · \(clipboard.entries.count - 1) more" : "Copied \(ago(latest.date))",
                           maxWidth: 140)
