@@ -1,9 +1,11 @@
 // Now-playing state and controls for Tide, Music and Spotify. Tide (the
 // owner's YouTube Music app) talks over distributed notifications
 // (`local.tide.nowPlaying` in, `local.tide.command` out, see Tide's
-// NowPlayingCenter.swift); Music and Spotify go through AppleScript. Polls
-// only apps that are already running, so it never launches a player by
-// itself; pressing play with nothing running starts Music.
+// NowPlayingCenter.swift); Music and Spotify go through AppleScript, read
+// when they announce a change (their own distributed notifications), when a
+// player starts or quits, and every 30 s as a safety net. Reads only apps
+// that are already running, so it never launches a player by itself;
+// pressing play with nothing running starts Music.
 import AppKit
 import SwiftUI
 
@@ -145,7 +147,24 @@ final class Music: ObservableObject {
         restartIdle()
         postToTide("state")
         postToTide("lyrics")
-        Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        // Music and Spotify announce every play, pause, skip and seek; reading
+        // them only then keeps AppleScript off the main thread the rest of the time.
+        for name in ["com.spotify.client.PlaybackStateChanged", "com.apple.Music.playerInfo"] {
+            DistributedNotificationCenter.default().addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.poll() }
+            }
+        }
+        // A player starting or quitting.
+        let players: Set<String> = [Self.tideID, "com.spotify.client", "com.apple.Music"]
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                guard let id, players.contains(id) else { return }
+                MainActor.assumeIsolated { self?.poll() }
+            }
+        }
+        // Safety net for a missed announcement.
+        Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
         poll()
