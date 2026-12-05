@@ -84,12 +84,13 @@ final class WaniKani: ObservableObject {
     private var reviewsShown: String? { didSet { syncInNotch() } }
     /// The notch shows the tile (reviews or lessons): the wing leaves it out.
     /// Only while it is the notch's current alert: queued behind the music,
-    /// it would be in neither place.
+    /// it would be in neither place. With the Dock bar it stays out of the
+    /// wing while queued too (popping in for a moment widened the Dock).
     @Published private(set) var inNotch = false
     private var notchFeed: AnyCancellable?
     private func syncInNotch() {
         let on = (reviewsShown != nil || lessonsShown != nil) && Notch.alertsOn && Notch.locate() != nil
-            && Notch.shared.alert?.id.hasPrefix("wk-") == true
+            && (Config.bar || Notch.shared.alert?.id.hasPrefix("wk-") == true)
         if inNotch != on { inNotch = on }
     }
 
