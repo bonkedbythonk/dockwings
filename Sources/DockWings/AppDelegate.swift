@@ -127,6 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 wing.frames.filter { plan.side(of: $0.key) == side }.map { (panel.frame.minX + $0.value.minX)...(panel.frame.minX + $0.value.maxX) }
             }
         }
+        DockSpacers.wanted = { [unowned self] in
+            guard let left = plan.wanted[.left], let right = plan.wanted[.right] else { return nil }
+            return (left, right)
+        }
         buddy.guestRoom = { [unowned self] left in
             guard Config.bar else { return nil }
             if left {

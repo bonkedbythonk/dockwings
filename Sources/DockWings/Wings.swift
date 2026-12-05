@@ -72,6 +72,9 @@ final class WingPlan: ObservableObject {
     @Published private(set) var space: [Side: CGFloat] = [.left: 0, .right: 0]
     /// Which side each widget is on right now (drawers anchor with this).
     private(set) var placedSide: [String: Side] = [:]
+    /// Width each side would need to show all its widgets on one page (Dock
+    /// bar: DockSpacers sizes the Dock by it). Not published: read on a timer.
+    private(set) var wanted: [Side: CGFloat] = [:]
     /// The page each side shows; extra widgets live on later pages.
     @Published var page: [Side: Int] = [.left: 0, .right: 0]
     private(set) var pageCount: [Side: Int] = [.left: 1, .right: 1]
@@ -113,6 +116,10 @@ final class WingPlan: ObservableObject {
     /// `pinned` (the WaniKani tile mid-review) is shown on every page, so
     /// later pages keep room for it.
     func pages(_ items: [WingItem], for side: Side, pinned: String? = nil) -> [[WingItem]] {
+        let mine = items.filter { $0.home == side }
+        wanted[side] = mine.reduce(0) { $0 + (widths[$1.id] ?? 140) } + CGFloat(max(mine.count - 1, 0)) * Self.spacing
+            + Self.margin + Self.minDockMargin + (side == .left ? Self.barLineInset : 0)
+            + (holes[side] ?? []).reduce(0) { $0 + $1.upperBound - $1.lowerBound + Self.spacing }
         let first = assign(items, to: side)
         var room = room(side)
         if let pinned, placedSide[pinned] == side { room -= width(pinned) + Self.minSpacing }
