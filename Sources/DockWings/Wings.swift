@@ -117,7 +117,11 @@ final class WingPlan: ObservableObject {
     /// later pages keep room for it.
     func pages(_ items: [WingItem], for side: Side, pinned: String? = nil) -> [[WingItem]] {
         let mine = items.filter { $0.home == side }
-        wanted[side] = mine.reduce(0) { $0 + (widths[$1.id] ?? 140) } + CGFloat(max(mine.count - 1, 0)) * Self.spacing
+        // The Dock widens for everything but a passing Health warning (a
+        // minute of high CPU): that one shows only where there is room.
+        // Critical ones (priority 8: memory full, overheating, disk nearly full) still count.
+        let counted = mine.filter { $0.id != "health" || $0.priority >= 8 }
+        wanted[side] = counted.reduce(0) { $0 + (widths[$1.id] ?? 140) } + CGFloat(max(counted.count - 1, 0)) * Self.spacing
             + Self.margin + Self.minDockMargin + (side == .left ? Self.barLineInset : 0)
             + (holes[side] ?? []).reduce(0) { $0 + $1.upperBound - $1.lowerBound + Self.spacing }
         let first = assign(items, to: side)
