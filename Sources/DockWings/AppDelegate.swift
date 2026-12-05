@@ -136,14 +136,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if left {
                 guard let wing = leftWing else { return nil }
                 let ends = pointer.left.frames.filter { plan.side(of: $0.key) == .left }.map { musicPanel.frame.minX + $0.value.maxX }
-                let start = (ends.max() ?? wing.minX) + 20
+                // Never over Finder.
+                let start = max((ends.max() ?? wing.minX) + 20, buddy.dockEnds.first.map { $0.upperBound + 8 } ?? 0)
                 // Our line at the apps' left edge.
                 let end = wing.maxX - WingPlan.barLineInset
                 return end > start ? start...end : nil
             }
             guard let wing = rightWing else { return nil }
             let starts = pointer.right.frames.filter { plan.side(of: $0.key) == .right }.map { todoPanel.frame.minX + $0.value.minX }
-            let end = (starts.min() ?? wing.maxX) - 20
+            // Never over the Trash.
+            let end = min((starts.min() ?? wing.maxX) - 20, buddy.dockEnds.last.map { $0.lowerBound - 8 } ?? .infinity)
             // The separator line, just left of the wing (measured at tile size 54).
             let start = wing.minX - 12
             return end > start ? start...end : nil
@@ -416,6 +418,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Config.bar, sides == nil, musicPanel.isVisible, musicPanel.alphaValue > 0 { return }
         let apps = sides.map { $0.left.maxX...max($0.left.maxX, $0.right.minX) }
         buddy.dockIcons = apps ?? dock.rect.minX...dock.rect.maxX
+        // Finder and the Trash end, outside the spacer runs.
+        buddy.dockEnds = sides.map { [dock.rect.minX...max(dock.rect.minX, $0.left.minX), min($0.right.maxX, dock.rect.maxX)...dock.rect.maxX] } ?? []
         // Apps dragged in among the spacers: also not to be stood on.
         barHoles = sides.map { ($0.leftHoles + $0.rightHoles).map { $0.minX...$0.maxX } } ?? []
         buddy.place(on: dock.screen)

@@ -366,6 +366,7 @@ final class Buddy {
     /// The Dock's icons, in screen x: buddies cross them without stopping,
     /// and clicks there go to the Dock.
     var dockIcons: ClosedRange<CGFloat>?
+    var dockEnds: [ClosedRange<CGFloat>] = []
     /// The grown notch panel (music player, WaniKani review), screen rect,
     /// while it is open: a buddy sits on its bottom edge.
     var notchPanelRect: (() -> NSRect?)?
@@ -686,6 +687,7 @@ final class Buddy {
             w.notchDepth = notch.height
         }
         w.dock = dockIcons.map { ($0.lowerBound - f.minX)...($0.upperBound - f.minX) }
+        w.dockEnds = dockEnds.map { ($0.lowerBound - f.minX)...($0.upperBound - f.minX) }
         w.widgets = (widgetSpans?() ?? []).map { ($0.lowerBound - f.minX)...($0.upperBound - f.minX) }
         // The window list is costly: read at most once a second.
         if Date().timeIntervalSince(frontRead) > 0.9 || testWindow != nil { front = frontWindow(); frontRead = Date() }

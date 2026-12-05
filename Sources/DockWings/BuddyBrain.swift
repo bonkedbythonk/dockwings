@@ -234,6 +234,9 @@ struct World {
     var notchDepth: CGFloat = 0
     /// The Dock's icons: walked across, never stopped on (clicks there go to the Dock).
     var dock: ClosedRange<CGFloat>?
+    /// With the Dock bar: Finder at one end, the separator side's Trash and
+    /// stacks at the other (outside the spacer runs, so not in `dock`).
+    var dockEnds: [ClosedRange<CGFloat>] = []
     /// Widgets inside the Dock (Dock bar): also walked across, never
     /// stopped on, so nobody sits on their text.
     var widgets: [ClosedRange<CGFloat>] = []
@@ -243,9 +246,10 @@ struct World {
     /// margin of about half a body, overlapping spans merged, left to right.
     /// When the widgets leave no free spot at all, only the icons count.
     var noStop: [ClosedRange<CGFloat>] {
-        let all = merged((dock.map { [$0] } ?? []) + widgets)
+        let icons = (dock.map { [$0] } ?? []) + dockEnds
+        let all = merged(icons + widgets)
         if all.contains(where: { $0.lowerBound <= lane.lowerBound && $0.upperBound >= lane.upperBound }) {
-            return merged(dock.map { [$0] } ?? [])
+            return merged(icons)
         }
         return all
     }
