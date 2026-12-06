@@ -4,7 +4,8 @@
 // your own synonyms right, small typos forgiven by a length-scaled edit
 // distance, an approximation of WaniKani's own rule). A valid reading of the
 // other kind for a kanji, or kana in a meaning, asks again instead of counting
-// as wrong. No UI or networking here.
+// as wrong. The SRS stage an item moves to after a review (WaniKani's
+// published rule). No UI or networking here.
 import Foundation
 
 enum Kana {
@@ -88,6 +89,32 @@ enum WKVerdict: Equatable {
     case wrong
     /// Not graded: asks again with this message.
     case again(String)
+}
+
+/// An item's SRS stage before and after its review.
+struct WKStage: Equatable {
+    let assignment: Int
+    let from: Int
+    var to: Int
+    var up: Bool { to > from }
+
+    /// Right on both parts: one stage up. Otherwise down by half the wrong
+    /// answers (rounded up), twice that from Guru on, never below Apprentice I.
+    static func after(_ stage: Int, wrong: Int) -> Int {
+        guard wrong > 0 else { return min(stage + 1, 9) }
+        let drop = Int((Double(wrong) / 2).rounded(.up)) * (stage >= 5 ? 2 : 1)
+        return max(stage - drop, 1)
+    }
+
+    static func name(_ stage: Int) -> String {
+        switch stage {
+        case ...4: "Apprentice"
+        case 5, 6: "Guru"
+        case 7: "Master"
+        case 8: "Enlightened"
+        default: "Burned"
+        }
+    }
 }
 
 /// One reading of a subject.

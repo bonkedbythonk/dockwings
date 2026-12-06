@@ -7,6 +7,8 @@
 // component radicals or kanji, context sentences, your synonyms and notes);
 // after a right answer Tab opens it. Sending needs a token with the
 // reviews:create permission; a failed send stays queued and is retried.
+// When an item is done its new SRS stage shows (worked out locally, then
+// corrected from the server's answer if it differs).
 // The session lives in its own object, so typing never redraws the wings,
 // and survives closing the drawer. The Done screen closes itself after 3 s.
 // `Demo a` uses fixed items and sends nothing; test key `Review <answer>` (demo only) answers the first question.
@@ -102,6 +104,8 @@ final class WKReview: ObservableObject {
     struct Card {
         let assignment: Int
         var subject: WKSubject
+        /// SRS stage before this review.
+        let stage: Int
         var meaningDone = false
         var readingDone: Bool
         var wrongMeaning = 0
@@ -113,6 +117,8 @@ final class WKReview: ObservableObject {
     @Published private(set) var card: Card? { didSet { syncTile() } }
     @Published private(set) var askingReading = false
     @Published private(set) var verdict: WKVerdict?
+    /// Set while the answer that finished an item shows.
+    @Published private(set) var stage: WKStage?
     @Published var showInfo = false
     /// Message under the field when an answer is asked again.
     @Published private(set) var message: String?
@@ -128,6 +134,7 @@ final class WKReview: ObservableObject {
     @Published private(set) var parts: [Int: WKSubject] = [:]
 
     private var waiting: [Int: Int] = [:]
+    private var stages: [Int: Int] = [:]
     private var order: [Int] = []
     private var batch: [Card] = []
     private var unsent: [(assignment: Int, meaning: Int, reading: Int)] = []
@@ -154,7 +161,9 @@ final class WKReview: ObservableObject {
         if Config.demo != nil {
             let demo = Self.demoItems
             parts = demo.parts
-            batch = demo.items.enumerated().map { Card(assignment: $0.offset, subject: $0.element, readingDone: !$0.element.hasReading) }
+            batch = demo.items.enumerated().map {
+                Card(assignment: $0.offset, subject: $0.element, stage: [4, 6, 1, 8][$0.offset % 4], readingDone: !$0.element.hasReading)
+            }
             total = batch.count
             next()
             if let answer = UserDefaults.standard.string(forKey: "Review") { input = answer; submit() }
@@ -163,9 +172,11 @@ final class WKReview: ObservableObject {
         guard let token = WaniKaniToken.load() else { phase = .failed("Add your token in Settings"); return }
         Task {
             let found = await WaniKani.all("assignments?immediately_available_for_review=true&hidden=false", token)
-            waiting = [:]
+            waiting = [:]; stages = [:]
             for a in found {
-                if let id = a["id"] as? Int, let subject = (a["data"] as? [String: Any])?["subject_id"] as? Int { waiting[id] = subject }
+                guard let id = a["id"] as? Int, let d = a["data"] as? [String: Any], let subject = d["subject_id"] as? Int else { continue }
+                waiting[id] = subject
+                stages[id] = d["srs_stage"] as? Int ?? 1
             }
             order = waiting.keys.shuffled()
             total = order.count
@@ -213,13 +224,13 @@ final class WKReview: ObservableObject {
         order.removeFirst(take.count)
         for a in take {
             guard let id = waiting[a], let subject = byId[id] else { total -= 1; continue }
-            batch.append(Card(assignment: a, subject: subject, readingDone: !subject.hasReading))
+            batch.append(Card(assignment: a, subject: subject, stage: stages[a] ?? 1, readingDone: !subject.hasReading))
         }
     }
 
     /// Picks the next question, not the same item twice in a row if avoidable.
     private func next() {
-        input = ""; verdict = nil; message = nil; showInfo = false
+        input = ""; verdict = nil; stage = nil; message = nil; showInfo = false
         guard !batch.isEmpty else {
             if order.isEmpty {
                 phase = .finished; card = nil; send(); WaniKani.shared.refresh()
@@ -269,6 +280,8 @@ final class WKReview: ObservableObject {
         if batch[i].meaningDone, batch[i].readingDone {
             let done = batch.remove(at: i)
             finished += 1
+            stage = WKStage(assignment: done.assignment, from: done.stage,
+                            to: WKStage.after(done.stage, wrong: done.wrongMeaning + done.wrongReading))
             unsent.append((done.assignment, done.wrongMeaning, done.wrongReading))
             send()
         }
@@ -290,9 +303,15 @@ final class WKReview: ObservableObject {
                 request.httpBody = try? JSONSerialization.data(withJSONObject: ["review": [
                     "assignment_id": item.assignment, "incorrect_meaning_answers": item.meaning, "incorrect_reading_answers": item.reading,
                 ]])
-                let status = ((try? await URLSession.shared.data(for: request))?.1 as? HTTPURLResponse)?.statusCode ?? 0
+                let reply = try? await URLSession.shared.data(for: request)
+                let status = (reply?.1 as? HTTPURLResponse)?.statusCode ?? 0
                 switch status {
-                case 200, 201: notice = nil
+                case 200, 201:
+                    notice = nil
+                    let json = reply.flatMap { try? JSONSerialization.jsonObject(with: $0.0) as? [String: Any] }
+                    let updated = (json?["resources_updated"] as? [String: Any])?["assignment"] as? [String: Any]
+                    if let to = (updated?["data"] as? [String: Any])?["srs_stage"] as? Int,
+                       stage?.assignment == item.assignment, stage?.to != to { stage?.to = to }
                 case 422: break // Already reviewed elsewhere or no longer available.
                 case 401, 403:
                     // A read-only token: stop instead of answering into nothing.
@@ -457,6 +476,14 @@ struct WaniKaniReviewView: View {
                 }
             }
             HStack {
+                if let stage = review.stage {
+                    let tint = stage.up ? Color(red: 0.6, green: 0.9, blue: 0.2) : Color(red: 1, green: 0.35, blue: 0.4)
+                    HStack(spacing: 4) {
+                        Image(systemName: stage.up ? "arrow.up" : "arrow.down")
+                        Text(WKStage.name(stage.to)).fontWeight(.semibold)
+                    }
+                    .foregroundStyle(tint)
+                }
                 if let message = review.message { Text(message) }
                 Spacer()
                 if review.phase == .answered {
