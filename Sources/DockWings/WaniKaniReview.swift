@@ -187,6 +187,9 @@ final class WKReview: ObservableObject {
     }
 
     func quit() {
+        // Dock bar: closing the review folds the notch too; left open, the
+        // music behind it came up as its full drawer.
+        if Config.bar { withAnimation(NotchView.spring) { Notch.shared.expanded = false } }
         phase = .idle
         card = nil; batch = []; order = []; input = ""; player = nil
         send()
