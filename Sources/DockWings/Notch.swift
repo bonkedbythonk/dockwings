@@ -9,8 +9,8 @@
 // rest stay in the wings, except with the Dock bar (`Bar` key): there the
 // playing track lives here (a paused one shows on hover), and in full screen music and a Claude chat that
 // needs you stay too. Otherwise in full screen only the HUD shows. The shape
-// springs out of the notch with outward-curved top corners; content fades
-// in as it settles. The window is fixed, top-centred on the notch; only the
+// springs out of the notch (a small overshoot) with outward-curved top corners;
+// content fades and pops in just after. The window is fixed, top-centred on the notch; only the
 // shape inside morphs. AppDelegate places it (independent of the Dock).
 import AppKit
 import AVFoundation
@@ -503,22 +503,22 @@ struct NotchShape: Shape {
     }
 }
 
-/// Content fades in with the shape; the old content fades out meanwhile
-/// (cross-fading, so the bare notch never shows in between). No blur: a blur
-/// flattens the looping layer animations inside (bars, Claude's mark).
+/// Content fades in and pops up from 90% just after the shape starts; the
+/// old content fades out meanwhile (cross-fading, so the bare notch never
+/// shows in between). No blur: a blur flattens the looping layer animations
+/// inside (bars, Claude's mark).
 private struct BlurIn: ViewModifier {
     let shown: Bool
     func body(content: Content) -> some View {
-        content.opacity(shown ? 1 : 0)
+        content.opacity(shown ? 1 : 0).scaleEffect(shown ? 1 : 0.9)
     }
 }
 
 private extension AnyTransition {
     static var blurIn: AnyTransition {
-        // Fades in together with the shape's change, one movement (a delay
-        // made it two: shape first, content after).
+        // A short delay so it rides the spring rather than the start of it.
         .asymmetric(insertion: .modifier(active: BlurIn(shown: false), identity: BlurIn(shown: true))
-                        .animation(.easeOut(duration: 0.22)),
+                        .animation(.spring(duration: 0.3, bounce: 0.35).delay(0.09)),
                     removal: .modifier(active: BlurIn(shown: false), identity: BlurIn(shown: true))
                         .animation(.easeIn(duration: 0.2)))
     }
@@ -526,6 +526,8 @@ private extension AnyTransition {
 
 struct NotchView: View {
     @ObservedObject var notch = Notch.shared
+    /// The shape's movement: about 6% past its size, then back.
+    static let spring = Animation.spring(duration: 0.52, bounce: 0.33)
     private enum Phase: Hashable { case idle, compact(String), card(String) }
 
     private var phase: Phase {
@@ -688,13 +690,14 @@ struct NotchView: View {
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { notch.frame = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // No overshoot: a bounce read as a second step.
-        .animation(.smooth(duration: 0.34), value: phase)
+        // Springy: a small overshoot as it opens and closes (picked over a
+        // flat curve).
+        .animation(Self.spring, value: phase)
         // Music leaving or joining while another alert shows (the shared
         // notch) changes no phase; animate that too instead of jumping.
-        .animation(.smooth(duration: 0.34), value: notch.ears)
+        .animation(Self.spring, value: notch.ears)
         // The WaniKani panel changing size (summary, a question, its info).
-        .animation(.smooth(duration: 0.34), value: notch.panelHeight)
+        .animation(Self.spring, value: notch.panelHeight)
         .animation(.smooth(duration: 0.25), value: notch.hudOver == nil)
         .environment(\.ambient, notch.visible)
         .foregroundStyle(.white)
