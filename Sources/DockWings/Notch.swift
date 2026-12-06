@@ -518,7 +518,7 @@ private extension AnyTransition {
     static var blurIn: AnyTransition {
         // A short delay so it rides the spring rather than the start of it.
         .asymmetric(insertion: .modifier(active: BlurIn(shown: false), identity: BlurIn(shown: true))
-                        .animation(.spring(duration: 0.3, bounce: 0.35).delay(0.09)),
+                        .animation(NotchView.popIn),
                     // Out: gone in 0.1 s, no shrinking (picked over a slower fade).
                     removal: AnyTransition.opacity.animation(.linear(duration: 0.1)))
     }
@@ -528,6 +528,8 @@ struct NotchView: View {
     @ObservedObject var notch = Notch.shared
     /// The shape's movement: about 6% past its size, then back.
     static let spring = Animation.spring(duration: 0.52, bounce: 0.33)
+    /// Content coming in: a pop from 90%, just after the shape starts.
+    static let popIn = Animation.spring(duration: 0.3, bounce: 0.35).delay(0.09)
     private enum Phase: Hashable { case idle, compact(String), card(String) }
 
     private var phase: Phase {
@@ -655,16 +657,19 @@ struct NotchView: View {
                         .padding(.horizontal, flare + 20)
                         .padding(.bottom, 14)
                         .frame(maxHeight: .infinity, alignment: .bottom)
-                        .transition(.opacity)
+                        .transition(.blurIn)
                         .allowsHitTesting(false)
                 }
                 // The music's small notch (cover, levels) is one lasting view
                 // that fades out while the card fades in: swapped out like the
-                // rest, the bare notch showed for a frame between them.
+                // rest, the bare notch showed for a frame between them. Same
+                // pop in and quick fade out as every other alert.
                 if !glass, let a = notch.alert, Notch.grows(a.id) {
+                    let on = phase == .compact(Self.key(a.id))
                     compact(a)
-                        .opacity(phase == .compact(Self.key(a.id)) ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.25), value: phase)
+                        .opacity(on ? 1 : 0)
+                        .scaleEffect(on ? 1 : 0.9)
+                        .animation(on ? Self.popIn : .linear(duration: 0.1), value: phase)
                         .padding(.horizontal, flare)
                         .allowsHitTesting(phase == .compact(Self.key(a.id)))
                 }
@@ -698,7 +703,7 @@ struct NotchView: View {
         .animation(Self.spring, value: notch.ears)
         // The WaniKani panel changing size (summary, a question, its info).
         .animation(Self.spring, value: notch.panelHeight)
-        .animation(.smooth(duration: 0.25), value: notch.hudOver == nil)
+        .animation(Self.spring, value: notch.hudOver == nil)
         .environment(\.ambient, notch.visible)
         .foregroundStyle(.white)
     }
@@ -716,7 +721,8 @@ struct NotchView: View {
         .id(phase)
         .transition(.blurIn)
         .background(GlassBackground(cornerRadius: isCard ? 24 : 15))
-        .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
+        .transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .top).combined(with: .opacity).animation(NotchView.spring),
+                                removal: .opacity.animation(.linear(duration: 0.1))))
     }
 
     @ViewBuilder
@@ -926,7 +932,7 @@ private struct MusicCard: View {
     /// The drawer is Tide's (search, lyrics, queue); Music and Spotify open their app.
     private func openDrawer() {
         guard music.isTide else { return music.openPlayer() }
-        withAnimation(.spring(duration: 0.45, bounce: 0.15)) { Notch.shared.expanded.toggle() }
+        withAnimation(NotchView.spring) { Notch.shared.expanded.toggle() }
     }
 
 }
@@ -980,7 +986,7 @@ private struct WaniKaniNotchCard: View {
     }
 
     private func grow() {
-        withAnimation(.spring(duration: 0.45, bounce: 0.15)) { notch.expanded = true }
+        withAnimation(NotchView.spring) { notch.expanded = true }
     }
 }
 

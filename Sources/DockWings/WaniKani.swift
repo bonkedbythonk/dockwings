@@ -113,7 +113,7 @@ final class WaniKani: ObservableObject {
         // grown into the WaniKani panel (easier on the eyes than the Dock).
         if Config.bar, first {
             if Drawers.shared.open == "wanikani" { Drawers.shared.open = nil }
-            withAnimation(.smooth(duration: 0.34)) { Notch.shared.expanded = true }
+            withAnimation(NotchView.spring) { Notch.shared.expanded = true }
         }
     }
     @Published private(set) var reviewTile = WKReviewTile(characters: nil, type: "", progress: 0)
@@ -283,7 +283,7 @@ final class WaniKani: ObservableObject {
 
     func startLessons() {
         // Lessons happen on the website: the notch's panel folds away.
-        if Config.bar { withAnimation(.smooth(duration: 0.34)) { Notch.shared.expanded = false } }
+        if Config.bar { withAnimation(NotchView.spring) { Notch.shared.expanded = false } }
         open("subject-lessons/start")
         lessonsActive = Date()
         showLessons()
@@ -311,7 +311,7 @@ final class WaniKani: ObservableObject {
     func openInNotch() {
         Notch.shared.post(NotchAlert(id: "wk-open", icon: .image(Self.tile), trailing: .text("\(reviews)", .white.opacity(0.7)),
                                      title: "WaniKani", subtitle: "\(reviews) reviews · \(lessonsLeft) lessons left", duration: 0))
-        withAnimation(.smooth(duration: 0.34)) { Notch.shared.expanded = true }
+        withAnimation(NotchView.spring) { Notch.shared.expanded = true }
     }
 
     /// The widget's pink tile with 鰐, for the notch.

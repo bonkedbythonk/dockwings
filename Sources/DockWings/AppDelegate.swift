@@ -186,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [unowned self] _ in
             MainActor.assumeIsolated {
                 if Drawers.shared.open != nil { Drawers.shared.open = nil }
-                if Notch.shared.expanded { withAnimation(.spring(duration: 0.4, bounce: 0.1)) { Notch.shared.expanded = false } }
+                if Notch.shared.expanded { withAnimation(NotchView.spring) { Notch.shared.expanded = false } }
                 self.watchDragWhilePressed()
             }
         }
