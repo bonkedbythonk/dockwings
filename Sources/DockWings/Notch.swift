@@ -10,7 +10,7 @@
 // playing track lives here (a paused one shows on hover), and in full screen music and a Claude chat that
 // needs you stay too. Otherwise in full screen only the HUD shows. The shape
 // springs out of the notch (a small overshoot) with outward-curved top corners;
-// content fades and pops in just after; closing is smooth, content gone in 0.1 s. The window is fixed, top-centred on the notch; only the
+// content fades and pops in just after; closing springs back the same way, content gone in 0.1 s. The window is fixed, top-centred on the notch; only the
 // shape inside morphs. AppDelegate places it (independent of the Dock).
 import AppKit
 import AVFoundation
@@ -528,14 +528,7 @@ struct NotchView: View {
     @ObservedObject var notch = Notch.shared
     /// The shape's movement: about 6% past its size, then back.
     static let spring = Animation.spring(duration: 0.52, bounce: 0.33)
-    /// Closing (to a smaller phase): smooth, no overshoot.
-    static let close = Animation.smooth(duration: 0.3)
-    private enum Phase: Hashable {
-        case idle, compact(String), card(String)
-        var rank: Int { switch self { case .idle: 0; case .compact: 1; case .card: 2 } }
-    }
-    /// The phase last drawn, to tell opening from closing.
-    @State private var drawn: Phase = .idle
+    private enum Phase: Hashable { case idle, compact(String), card(String) }
 
     private var phase: Phase {
         guard let a = notch.alert else { return .idle }
@@ -697,10 +690,9 @@ struct NotchView: View {
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { notch.frame = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Opening springs with a small overshoot; closing is smooth and quick
-        // (both picked by the owner).
-        .animation(phase.rank < drawn.rank ? Self.close : Self.spring, value: phase)
-        .onChange(of: phase) { _, now in drawn = now }
+        // Springy both ways: a small overshoot opening and closing (picked
+        // by the owner).
+        .animation(Self.spring, value: phase)
         // Music leaving or joining while another alert shows (the shared
         // notch) changes no phase; animate that too instead of jumping.
         .animation(Self.spring, value: notch.ears)
