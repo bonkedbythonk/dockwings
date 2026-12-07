@@ -671,6 +671,8 @@ struct NotchView: View {
                         .animation(nil, value: phase)
                         .padding(.horizontal, flare)
                         .allowsHitTesting(phase == .compact(Self.key(a.id)))
+                        .transition(.blurIn)
+                        .zIndex(1)
                 }
                 // The song's cover, drawn once so it slides between the small
                 // notch (left of the camera) and the card's corner.
@@ -680,7 +682,8 @@ struct NotchView: View {
                         .clipShape(RoundedRectangle(cornerRadius: spot.size * 0.24, style: .continuous))
                         .position(x: spot.x, y: n.height / 2)
                         .allowsHitTesting(false)
-                        .transition(.opacity)
+                        .transition(.blurIn)
+                        .zIndex(1)
                 }
             }
             .frame(width: width, height: height, alignment: .top)
