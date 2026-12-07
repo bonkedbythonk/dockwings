@@ -524,8 +524,8 @@ private extension AnyTransition {
 
 struct NotchView: View {
     @ObservedObject var notch = Notch.shared
-    /// The shape's movement: about 6% past its size, then back.
-    static let spring = Animation.spring(duration: 0.52, bounce: 0.33)
+    /// The shape's movement: about 3% past its size, then back.
+    static let spring = Animation.spring(duration: 0.52, bounce: 0.25)
     private enum Phase: Hashable { case idle, compact(String), card(String) }
 
     private var phase: Phase {
