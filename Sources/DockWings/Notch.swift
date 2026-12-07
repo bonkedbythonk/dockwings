@@ -10,7 +10,7 @@
 // playing track lives here (a paused one shows on hover), and in full screen music and a Claude chat that
 // needs you stay too. Otherwise in full screen only the HUD shows. The shape
 // springs out of the notch (a small overshoot) with outward-curved top corners;
-// content fades and pops in just after; closing springs back the same way, content gone in 0.1 s. The window is fixed, top-centred on the notch; only the
+// content is revealed by the black growing around it and covered as it shrinks (no fades). The window is fixed, top-centred on the notch; only the
 // shape inside morphs. AppDelegate places it (independent of the Dock).
 import AppKit
 import AVFoundation
@@ -503,24 +503,22 @@ struct NotchShape: Shape {
     }
 }
 
-/// Content fades in and pops up from 90% just after the shape starts; the
-/// old content fades out meanwhile (cross-fading, so the bare notch never
-/// shows in between). No blur: a blur flattens the looping layer animations
-/// inside (bars, Claude's mark).
-private struct BlurIn: ViewModifier {
-    let shown: Bool
+/// No fading: new content is there at once, and the black shape growing
+/// around it reveals it (everything sits under the shape's mask). Old content
+/// stays put while the shape shrinks over it (`Hold` changes nothing you can
+/// see; it only keeps the view around for the shrink).
+private struct Hold: ViewModifier {
+    let gone: Bool
     func body(content: Content) -> some View {
-        content.opacity(shown ? 1 : 0).scaleEffect(shown ? 1 : 0.9)
+        content.opacity(gone ? 0.999 : 1)
     }
 }
 
 private extension AnyTransition {
     static var blurIn: AnyTransition {
-        // A short delay so it rides the spring rather than the start of it.
-        .asymmetric(insertion: .modifier(active: BlurIn(shown: false), identity: BlurIn(shown: true))
-                        .animation(NotchView.popIn),
-                    // Out: gone in 0.1 s, no shrinking (picked over a slower fade).
-                    removal: AnyTransition.opacity.animation(.linear(duration: 0.1)))
+        .asymmetric(insertion: .identity,
+                    removal: .modifier(active: Hold(gone: true), identity: Hold(gone: false))
+                        .animation(.linear(duration: 0.5)))
     }
 }
 
@@ -528,8 +526,6 @@ struct NotchView: View {
     @ObservedObject var notch = Notch.shared
     /// The shape's movement: about 6% past its size, then back.
     static let spring = Animation.spring(duration: 0.52, bounce: 0.33)
-    /// Content coming in: a pop from 90%, just after the shape starts.
-    static let popIn = Animation.spring(duration: 0.3, bounce: 0.35).delay(0.09)
     private enum Phase: Hashable { case idle, compact(String), card(String) }
 
     private var phase: Phase {
@@ -651,6 +647,7 @@ struct NotchView: View {
                 }
                 .id(phase)
                 .transition(.blurIn)
+                .zIndex(1)
                 .padding(.horizontal, flare)
                 if case .card = phase, !glass, let hud = notch.hudOver {
                     HUDRow(hud: hud)
@@ -658,18 +655,18 @@ struct NotchView: View {
                         .padding(.bottom, 14)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .transition(.blurIn)
+                        .zIndex(1)
                         .allowsHitTesting(false)
                 }
                 // The music's small notch (cover, levels) is one lasting view
                 // that fades out while the card fades in: swapped out like the
-                // rest, the bare notch showed for a frame between them. Same
-                // pop in and quick fade out as every other alert.
+                // rest, the bare notch showed for a frame between them. No
+                // fade: the card's top row has the same cover and bars.
                 if !glass, let a = notch.alert, Notch.grows(a.id) {
                     let on = phase == .compact(Self.key(a.id))
                     compact(a)
                         .opacity(on ? 1 : 0)
-                        .scaleEffect(on ? 1 : 0.9)
-                        .animation(on ? Self.popIn : .linear(duration: 0.1), value: phase)
+                        .animation(nil, value: phase)
                         .padding(.horizontal, flare)
                         .allowsHitTesting(phase == .compact(Self.key(a.id)))
                 }
