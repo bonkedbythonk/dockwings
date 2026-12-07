@@ -506,7 +506,9 @@ struct NotchShape: Shape {
 /// No fading: new content is there at once, and the black shape growing
 /// around it reveals it (everything sits under the shape's mask). Old content
 /// stays put while the shape shrinks over it (`Hold` changes nothing you can
-/// see; it only keeps the view around for the shrink).
+/// see; it only keeps the view around for the shrink). Insertion is a
+/// no-op modifier, not `.identity`: SwiftUI treats `.identity` as no
+/// transition and fades the content in.
 private struct Hold: ViewModifier {
     let gone: Bool
     func body(content: Content) -> some View {
@@ -516,7 +518,7 @@ private struct Hold: ViewModifier {
 
 private extension AnyTransition {
     static var blurIn: AnyTransition {
-        .asymmetric(insertion: .identity,
+        .asymmetric(insertion: .modifier(active: Hold(gone: false), identity: Hold(gone: false)),
                     removal: .modifier(active: Hold(gone: true), identity: Hold(gone: false))
                         .animation(.linear(duration: 0.5)))
     }
