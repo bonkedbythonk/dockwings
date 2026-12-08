@@ -925,7 +925,9 @@ private struct MusicCard: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.bottom, 14)
+        // Room for the volume row below: the open player's list fills
+        // the card and ran under it.
+        .padding(.bottom, 14 + (notch.hudOver != nil ? HUDRow.height : 0))
         // A click anywhere else on the card opens the whole player too.
         .background(Button(action: openDrawer) { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain))
         .animation(.smooth(duration: 0.3), value: music.lyric)
