@@ -545,6 +545,10 @@ struct NotchView: View {
     /// the hardware notch and showed its edge.
     static let settle = Animation.spring(duration: 0.52, bounce: 0)
     @State private var lastRank = 0
+    /// The card folding back into the small notch: the small view waits
+    /// until the card's own top row (same cover and bars) is covered, or
+    /// both showed at once.
+    @State private var folding = false
     private func rank(_ p: Phase) -> Int {
         switch p { case .idle: 0; case .compact: 1; case .card: 2 }
     }
@@ -686,7 +690,7 @@ struct NotchView: View {
                 // rest, the bare notch showed for a frame between them. No
                 // fade: the card's top row has the same cover and bars.
                 if !glass, let a = notch.alert, Notch.grows(a.id) {
-                    let on = phase == .compact(Self.key(a.id))
+                    let on = phase == .compact(Self.key(a.id)) && !folding
                     compact(a)
                         .opacity(on ? 1 : 0)
                         .animation(nil, value: phase)
@@ -721,7 +725,15 @@ struct NotchView: View {
         // Springy both ways: a small overshoot opening and closing (picked
         // by the owner).
         .animation(rank(phase) < lastRank ? Self.settle : Self.spring, value: phase)
-        .onChange(of: phase) { _, p in lastRank = rank(p) }
+        .onChange(of: phase) { old, p in
+            if case .card = old, case .compact = p {
+                folding = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { folding = false }
+            } else if folding {
+                folding = false
+            }
+            lastRank = rank(p)
+        }
         // Music leaving or joining while another alert shows (the shared
         // notch) changes no phase; animate that too instead of jumping.
         .animation(Self.spring, value: notch.ears)
