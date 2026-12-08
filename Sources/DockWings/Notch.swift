@@ -506,21 +506,34 @@ struct NotchShape: Shape {
 /// No fading: new content is there at once, and the black shape growing
 /// around it reveals it (everything sits under the shape's mask). Old content
 /// stays put while the shape shrinks over it (`Hold` changes nothing you can
-/// see; it only keeps the view around for the shrink). Insertion is a
-/// no-op modifier, not `.identity`: SwiftUI treats `.identity` as no
-/// transition and fades the content in.
+/// see; it only keeps the view around for the shrink). When another alert
+/// takes over (the volume HUD replacing the music), nothing shrinks over the
+/// old content, so it goes at once instead of sitting on the new one.
+/// Insertion is a no-op modifier, not `.identity`: SwiftUI treats
+/// `.identity` as no transition and fades the content in.
 private struct Hold: ViewModifier {
     let gone: Bool
+    /// The alert (`NotchView.key`) this content belongs to; nil always holds.
+    var owner: String?
+    @ObservedObject private var notch = Notch.shared
     func body(content: Content) -> some View {
-        content.opacity(gone ? 0.999 : 1)
+        let current = notch.alert.map { $0.id.hasPrefix("wk-") ? "wk" : $0.id }
+        let replaced = gone && owner != nil && current != nil && current != owner
+        return content.opacity(replaced ? 0 : gone ? 0.999 : 1).animation(nil, value: replaced)
     }
 }
 
 private extension AnyTransition {
-    static var blurIn: AnyTransition {
-        .asymmetric(insertion: .modifier(active: Hold(gone: false), identity: Hold(gone: false)),
-                    removal: .modifier(active: Hold(gone: true), identity: Hold(gone: false))
+    static func blurIn(_ owner: String? = nil) -> AnyTransition {
+        .asymmetric(insertion: .modifier(active: Hold(gone: false, owner: owner), identity: Hold(gone: false, owner: owner)),
+                    removal: .modifier(active: Hold(gone: true, owner: owner), identity: Hold(gone: false, owner: owner))
                         .animation(.linear(duration: 0.5)))
+    }
+    /// The background changing (music's glass, plain black): at once both
+    /// ways; SwiftUI's default crossfade let the wallpaper show through.
+    static var swap: AnyTransition {
+        .asymmetric(insertion: .modifier(active: Hold(gone: false), identity: Hold(gone: false)),
+                    removal: .modifier(active: Hold(gone: false), identity: Hold(gone: false)).animation(nil))
     }
 }
 
@@ -528,6 +541,13 @@ struct NotchView: View {
     @ObservedObject var notch = Notch.shared
     /// The shape's movement: about 3% past its size, then back.
     static let spring = Animation.spring(duration: 0.52, bounce: 0.25)
+    /// Shrinking: the same timing without the overshoot, which went inside
+    /// the hardware notch and showed its edge.
+    static let settle = Animation.spring(duration: 0.52, bounce: 0)
+    @State private var lastRank = 0
+    private func rank(_ p: Phase) -> Int {
+        switch p { case .idle: 0; case .compact: 1; case .card: 2 }
+    }
     private enum Phase: Hashable { case idle, compact(String), card(String) }
 
     private var phase: Phase {
@@ -633,8 +653,9 @@ struct NotchView: View {
                         }
                         .frame(height: full)
                         .frame(maxHeight: .infinity, alignment: .top)
+                        .transition(.swap)
                     } else {
-                        Color.black
+                        Color.black.transition(.swap)
                     }
                 }
                 .mask(NotchShape(flare: flare, bottom: bottom))
@@ -648,7 +669,7 @@ struct NotchView: View {
                     }
                 }
                 .id(phase)
-                .transition(.blurIn)
+                .transition(.blurIn(notch.alert.map { Self.key($0.id) }))
                 .zIndex(1)
                 .padding(.horizontal, flare)
                 if case .card = phase, !glass, let hud = notch.hudOver {
@@ -656,7 +677,7 @@ struct NotchView: View {
                         .padding(.horizontal, flare + 20)
                         .padding(.bottom, 14)
                         .frame(maxHeight: .infinity, alignment: .bottom)
-                        .transition(.blurIn)
+                        .transition(.blurIn())
                         .zIndex(1)
                         .allowsHitTesting(false)
                 }
@@ -671,7 +692,7 @@ struct NotchView: View {
                         .animation(nil, value: phase)
                         .padding(.horizontal, flare)
                         .allowsHitTesting(phase == .compact(Self.key(a.id)))
-                        .transition(.blurIn)
+                        .transition(.blurIn(Self.key(a.id)))
                         .zIndex(1)
                 }
                 // The song's cover, drawn once so it slides between the small
@@ -682,7 +703,7 @@ struct NotchView: View {
                         .clipShape(RoundedRectangle(cornerRadius: spot.size * 0.24, style: .continuous))
                         .position(x: spot.x, y: n.height / 2)
                         .allowsHitTesting(false)
-                        .transition(.blurIn)
+                        .transition(.blurIn(notch.alert.map { Self.key($0.id) }))
                         .zIndex(1)
                 }
             }
@@ -699,7 +720,8 @@ struct NotchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Springy both ways: a small overshoot opening and closing (picked
         // by the owner).
-        .animation(Self.spring, value: phase)
+        .animation(rank(phase) < lastRank ? Self.settle : Self.spring, value: phase)
+        .onChange(of: phase) { _, p in lastRank = rank(p) }
         // Music leaving or joining while another alert shows (the shared
         // notch) changes no phase; animate that too instead of jumping.
         .animation(Self.spring, value: notch.ears)
@@ -721,7 +743,7 @@ struct NotchView: View {
             }
         }
         .id(phase)
-        .transition(.blurIn)
+        .transition(.blurIn())
         .background(GlassBackground(cornerRadius: isCard ? 24 : 15))
         .transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .top).combined(with: .opacity).animation(NotchView.spring),
                                 removal: .opacity.animation(.linear(duration: 0.1))))
