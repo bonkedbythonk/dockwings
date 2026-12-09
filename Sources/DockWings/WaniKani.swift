@@ -117,6 +117,9 @@ final class WaniKani: ObservableObject {
         }
     }
     @Published private(set) var reviewTile = WKReviewTile(characters: nil, type: "", progress: 0)
+    /// A review finished here: count it at once, so closing the review
+    /// doesn't show the old count until the next refresh.
+    func reviewed() { if reviews > 0 { reviews -= 1 } }
     func setReviewTile(_ tile: WKReviewTile) { if reviewTile != tile { reviewTile = tile } }
     /// The next hour with reviews coming.
     var nextWave: (hour: Date, count: Int)? { forecast.first { $0.count > 0 } }

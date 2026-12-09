@@ -139,6 +139,8 @@ final class WKReview: ObservableObject {
     private var batch: [Card] = []
     private var unsent: [(assignment: Int, meaning: Int, reading: Int)] = []
     private var filling = false
+    /// The sends in flight; a refresh waits for them, or it reads the old count.
+    private var sending: Task<Void, Never>?
     private var player: AVPlayer?
     /// The answer given, kept while its result shows.
     private(set) var locked = ""
@@ -194,7 +196,7 @@ final class WKReview: ObservableObject {
         card = nil; batch = []; order = []; input = ""; player = nil
         send()
         WaniKani.shared.setReviewing(false)
-        WaniKani.shared.refresh()
+        refreshAfterSending()
     }
 
     /// Tops the batch up to 10 items, loading their subjects and notes.
@@ -236,7 +238,7 @@ final class WKReview: ObservableObject {
         input = ""; verdict = nil; stage = nil; message = nil; showInfo = false
         guard !batch.isEmpty else {
             if order.isEmpty {
-                phase = .finished; card = nil; send(); WaniKani.shared.refresh()
+                phase = .finished; card = nil; send(); refreshAfterSending()
                 // The Done screen shows for a moment, then closes as Back does.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.phase == .finished { self.quit() } }
             } else { phase = .loading; card = nil }
@@ -283,6 +285,7 @@ final class WKReview: ObservableObject {
         if batch[i].meaningDone, batch[i].readingDone {
             let done = batch.remove(at: i)
             finished += 1
+            WaniKani.shared.reviewed()
             stage = WKStage(assignment: done.assignment, from: done.stage,
                             to: WKStage.after(done.stage, wrong: done.wrongMeaning + done.wrongReading))
             unsent.append((done.assignment, done.wrongMeaning, done.wrongReading))
@@ -296,7 +299,8 @@ final class WKReview: ObservableObject {
         guard !unsent.isEmpty, let token = WaniKaniToken.load() else { return }
         let items = unsent
         unsent = []
-        Task {
+        sending = Task { [previous = sending] in
+            await previous?.value
             for item in items {
                 var request = URLRequest(url: URL(string: "https://api.wanikani.com/v2/reviews")!)
                 request.httpMethod = "POST"
@@ -327,6 +331,11 @@ final class WKReview: ObservableObject {
                 }
             }
         }
+    }
+
+    private func refreshAfterSending() {
+        let pending = sending
+        Task { await pending?.value; WaniKani.shared.refresh() }
     }
 
     func play(_ url: URL) {
