@@ -259,8 +259,8 @@ final class Notch: ObservableObject {
         let next = queue.remove(at: queue.firstIndex { $0.id != "music" } ?? 0)
         // The music was already showing beside it: the next one (or the
         // music itself) takes over in one move, without the notch closing
-        // in between.
-        if next.id == "music" || music != nil { show(next); return }
+        // in between. So does whatever the volume HUD covered.
+        if next.id == "music" || music != nil || id == "hud" { show(next); return }
         alert = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if self.alert == nil { self.show(next) } }
     }
