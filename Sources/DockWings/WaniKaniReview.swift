@@ -1,4 +1,4 @@
-// WaniKani reviews inside the WaniKani drawer. Loads every assignment that is
+// WaniKani reviews and lessons inside the WaniKani drawer. Reviews load every assignment that is
 // available now, works through them in shuffled batches of 10, asks meaning
 // and (kanji, vocabulary) reading in random order, and sends each item to
 // POST /v2/reviews once both parts are right, with the wrong-answer counts.
@@ -9,9 +9,14 @@
 // reviews:create permission; a failed send stays queued and is retried.
 // When an item is done its new SRS stage shows (worked out locally, then
 // corrected from the server's answer if it differs).
+// Lessons use the same session: items in WaniKani's order (level, type, lesson
+// position), taught one by one in batches of the account's batch size, then
+// quizzed; each passed item is started with PUT /v2/assignments/<id>/start
+// (permission assignments:start). Up to today's lessons left, or one batch.
 // The session lives in its own object, so typing never redraws the wings,
 // and survives closing the drawer. The Done screen closes itself after 3 s.
-// `Demo a` uses fixed items and sends nothing; test key `Review <answer>` (demo only) answers the first question.
+// `Demo a` uses fixed items and sends nothing; test keys (demo only): `Review <answer>` answers the first question,
+// `Lesson YES` opens the lessons.
 import AppKit
 import AVFoundation
 import SwiftUI
@@ -98,7 +103,7 @@ struct WKSubject {
 final class WKReview: ObservableObject {
     static let shared = WKReview()
 
-    enum Phase: Equatable { case idle, loading, asking, answered, finished, failed(String) }
+    enum Phase: Equatable { case idle, loading, teaching, asking, answered, finished, failed(String) }
 
     /// One item in the current batch.
     struct Card {
@@ -113,6 +118,12 @@ final class WKReview: ObservableObject {
     }
 
     @Published private(set) var phase = Phase.idle
+    /// This session teaches new items instead of reviewing.
+    @Published private(set) var lesson = false
+    /// The item being taught, and how many the batch has.
+    @Published private(set) var teachIndex = 0
+    var teachCount: Int { batch.count }
+    private var lessonBatch = 5
     @Published var input = ""
     @Published private(set) var card: Card? { didSet { syncTile() } }
     @Published private(set) var askingReading = false
@@ -137,7 +148,7 @@ final class WKReview: ObservableObject {
     private var stages: [Int: Int] = [:]
     private var order: [Int] = []
     private var batch: [Card] = []
-    private var unsent: [(assignment: Int, meaning: Int, reading: Int)] = []
+    private var unsent: [(assignment: Int, meaning: Int, reading: Int, lesson: Bool)] = []
     private var filling = false
     /// The sends in flight; a refresh waits for them, or it reads the old count.
     private var sending: Task<Void, Never>?
@@ -152,10 +163,11 @@ final class WKReview: ObservableObject {
     private func syncTile() {
         WaniKani.shared.setReviewTile(WKReviewTile(characters: card?.subject.characters, type: card?.subject.type ?? "",
                                                    progress: total == 0 ? 0 : Double(finished) / Double(total)))
-        WaniKani.shared.showReviews(done: finished, of: total, over: phase == .finished)
+        WaniKani.shared.showReviews(done: finished, of: total, over: phase == .finished, lesson: lesson)
     }
 
-    func start() {
+    func start(lessons: Bool = false) {
+        lesson = lessons
         send()
         WaniKani.shared.setReviewing(true)
         phase = .loading
@@ -167,11 +179,13 @@ final class WKReview: ObservableObject {
                 Card(assignment: $0.offset, subject: $0.element, stage: [4, 6, 1, 8][$0.offset % 4], readingDone: !$0.element.hasReading)
             }
             total = batch.count
+            if lesson { teach(0); return }
             next()
             if let answer = UserDefaults.standard.string(forKey: "Review") { input = answer; submit() }
             return
         }
         guard let token = WaniKaniToken.load() else { phase = .failed("Add your token in Settings"); return }
+        if lesson { Task { await loadLessons(token) }; return }
         Task {
             let found = await WaniKani.all("assignments?immediately_available_for_review=true&hidden=false", token)
             waiting = [:]; stages = [:]
@@ -188,6 +202,59 @@ final class WKReview: ObservableObject {
         }
     }
 
+    /// Every item waiting for a lesson, in WaniKani's order, cut to today's
+    /// amount (one batch once that is done).
+    private func loadLessons(_ token: String) async {
+        let user = await WaniKani.get("user", token)?["data"] as? [String: Any]
+        lessonBatch = (user?["preferences"] as? [String: Any])?["lessons_batch_size"] as? Int ?? 5
+        let found = await WaniKani.all("assignments?immediately_available_for_lessons=true&hidden=false", token)
+        waiting = [:]; stages = [:]
+        let sent = Set(unsent.map(\.assignment))
+        for a in found {
+            guard let id = a["id"] as? Int, !sent.contains(id),
+                  let subject = (a["data"] as? [String: Any])?["subject_id"] as? Int else { continue }
+            waiting[id] = subject
+            stages[id] = 0
+        }
+        var rank: [Int: (Int, Int, Int)] = [:]
+        if !waiting.isEmpty {
+            let ids = waiting.values.map(String.init).joined(separator: ",")
+            for s in await WaniKani.all("subjects?ids=" + ids, token) {
+                guard let id = s["id"] as? Int, let d = s["data"] as? [String: Any] else { continue }
+                let type = s["object"] as? String
+                rank[id] = (d["level"] as? Int ?? 99, type == "radical" ? 0 : type == "kanji" ? 1 : 2,
+                            d["lesson_position"] as? Int ?? 0)
+            }
+        }
+        guard phase == .loading, lesson else { return }
+        let sorted = waiting.keys.sorted { (rank[waiting[$0]!] ?? (99, 2, 0)) < (rank[waiting[$1]!] ?? (99, 2, 0)) }
+        let left = WaniKani.shared.lessonsLeft
+        order = Array(sorted.prefix(left > 0 ? left : lessonBatch))
+        total = order.count
+        guard total > 0 else { phase = .finished; return }
+        await learn(token)
+    }
+
+    /// Loads the next batch and starts teaching it.
+    private func learn(_ token: String) async {
+        phase = .loading; card = nil
+        await fill(token)
+        if phase == .loading, !batch.isEmpty { teach(0) }
+    }
+
+    private func teach(_ i: Int) {
+        teachIndex = i
+        askingReading = false; showInfo = false
+        card = batch[i]
+        phase = .teaching
+    }
+
+    /// Back or on through the batch; past the last item the quiz starts.
+    func step(_ by: Int) {
+        guard phase == .teaching, teachIndex + by >= 0 else { return }
+        if teachIndex + by < batch.count { teach(teachIndex + by) } else { card = nil; next() }
+    }
+
     func quit() {
         // Dock bar: closing the review folds the notch too; left open, the
         // music behind it came up as its full drawer.
@@ -201,10 +268,11 @@ final class WKReview: ObservableObject {
 
     /// Tops the batch up to 10 items, loading their subjects and notes.
     private func fill(_ token: String) async {
-        guard !filling, batch.count < 10, !order.isEmpty else { return }
+        let size = lesson ? lessonBatch : 10
+        guard !filling, batch.count < size, !order.isEmpty else { return }
         filling = true
         defer { filling = false }
-        let take = Array(order.prefix(10 - batch.count))
+        let take = Array(order.prefix(size - batch.count))
         let ids = take.compactMap { waiting[$0] }
         async let subjects = WaniKani.all("subjects?ids=" + ids.map(String.init).joined(separator: ","), token)
         async let notes = WaniKani.all("study_materials?subject_ids=" + ids.map(String.init).joined(separator: ","), token)
@@ -226,6 +294,8 @@ final class WKReview: ObservableObject {
                 if let subject = WKSubject(s) { parts[subject.id] = subject }
             }
         }
+        // Closed or restarted while loading.
+        guard order.starts(with: take) else { return }
         order.removeFirst(take.count)
         for a in take {
             guard let id = waiting[a], let subject = byId[id] else { total -= 1; continue }
@@ -241,6 +311,8 @@ final class WKReview: ObservableObject {
                 phase = .finished; card = nil; send(); refreshAfterSending()
                 // The Done screen shows for a moment, then closes as Back does.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.phase == .finished { self.quit() } }
+            } else if lesson, let token = WaniKaniToken.load() {
+                Task { await learn(token) }
             } else { phase = .loading; card = nil }
             return
         }
@@ -250,7 +322,8 @@ final class WKReview: ObservableObject {
         askingReading = c.meaningDone ? true : c.readingDone ? false : Bool.random()
         card = c
         phase = .asking
-        if batch.count < 5, Config.demo == nil, let token = WaniKaniToken.load() {
+        // A lesson quizzes only what was just taught.
+        if !lesson, batch.count < 5, Config.demo == nil, let token = WaniKaniToken.load() {
             Task { await fill(token); if phase == .loading { next() } }
         }
     }
@@ -285,10 +358,14 @@ final class WKReview: ObservableObject {
         if batch[i].meaningDone, batch[i].readingDone {
             let done = batch.remove(at: i)
             finished += 1
-            WaniKani.shared.reviewed()
-            stage = WKStage(assignment: done.assignment, from: done.stage,
-                            to: WKStage.after(done.stage, wrong: done.wrongMeaning + done.wrongReading))
-            unsent.append((done.assignment, done.wrongMeaning, done.wrongReading))
+            if lesson {
+                WaniKani.shared.learned()
+            } else {
+                WaniKani.shared.reviewed()
+                stage = WKStage(assignment: done.assignment, from: done.stage,
+                                to: WKStage.after(done.stage, wrong: done.wrongMeaning + done.wrongReading))
+            }
+            unsent.append((done.assignment, done.wrongMeaning, done.wrongReading, lesson))
             send()
         }
     }
@@ -302,14 +379,17 @@ final class WKReview: ObservableObject {
         sending = Task { [previous = sending] in
             await previous?.value
             for item in items {
-                var request = URLRequest(url: URL(string: "https://api.wanikani.com/v2/reviews")!)
-                request.httpMethod = "POST"
+                let path = item.lesson ? "assignments/\(item.assignment)/start" : "reviews"
+                var request = URLRequest(url: URL(string: "https://api.wanikani.com/v2/" + path)!)
+                request.httpMethod = item.lesson ? "PUT" : "POST"
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 request.setValue("20170710", forHTTPHeaderField: "Wanikani-Revision")
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.httpBody = try? JSONSerialization.data(withJSONObject: ["review": [
-                    "assignment_id": item.assignment, "incorrect_meaning_answers": item.meaning, "incorrect_reading_answers": item.reading,
-                ]])
+                let body: [String: Any] = item.lesson
+                    ? ["assignment": ["started_at": ISO8601DateFormatter().string(from: Date())]]
+                    : ["review": ["assignment_id": item.assignment, "incorrect_meaning_answers": item.meaning,
+                                  "incorrect_reading_answers": item.reading]]
+                request.httpBody = try? JSONSerialization.data(withJSONObject: body)
                 let reply = try? await URLSession.shared.data(for: request)
                 let status = (reply?.1 as? HTTPURLResponse)?.statusCode ?? 0
                 switch status {
@@ -324,9 +404,13 @@ final class WKReview: ObservableObject {
                     // A read-only token: stop instead of answering into nothing.
                     notice = nil
                     unsent.append(item)
-                    if phase != .idle { phase = .failed("This token can't submit reviews. In Settings, replace it with one made with reviews:create.") }
+                    // Only in a session of the same kind: a waiting lesson must not stop reviews.
+                    if phase != .idle, item.lesson == lesson {
+                        let (what, scope) = lesson ? ("lessons", "assignments:start") : ("reviews", "reviews:create")
+                        phase = .failed("This token can't submit \(what). In Settings, replace it with one made with \(scope).")
+                    }
                 default:
-                    notice = "Couldn't send a review; will retry"
+                    notice = "Couldn't send a \(item.lesson ? "lesson" : "review"); will retry"
                     unsent.append(item)
                 }
             }
@@ -409,7 +493,7 @@ struct WaniKaniReviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Reviews · \(review.finished) / \(review.total)").monospacedDigit()
+                Text("\(review.lesson ? "Lessons" : "Reviews") · \(review.finished) / \(review.total)").monospacedDigit()
                 Spacer()
                 if review.answers > 0 { Text("\(review.percent)% right").monospacedDigit() }
                 IconButton(symbol: "xmark", size: 11) { review.quit() }
@@ -423,6 +507,7 @@ struct WaniKaniReviewView: View {
             }
             .frame(height: 4).padding(.top, 6).padding(.bottom, 12)
             switch review.phase {
+            case .teaching: if let card = review.card { teaching(card) }
             case .asking, .answered: if let card = review.card { question(card) }
             case .finished: finished
             case .failed(let text): Text(text).font(.system(size: 14)).padding(.vertical, 20)
@@ -437,16 +522,7 @@ struct WaniKaniReviewView: View {
     private func question(_ card: WKReview.Card) -> some View {
         let s = card.subject
         return VStack(alignment: .leading, spacing: 0) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(s.color)
-                if let chars = s.characters {
-                    Text(chars).font(.system(size: 64, weight: .bold)).foregroundStyle(.white)
-                        .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 12)
-                } else if let url = s.image {
-                    RadicalImage(url: url).frame(width: 56, height: 56)
-                }
-            }
-            .frame(height: 120)
+            subjectTile(s)
             HStack(spacing: 4) {
                 Text(s.kindName)
                 Text(review.askingReading ? "Reading" : "Meaning").fontWeight(.bold)
@@ -520,6 +596,56 @@ struct WaniKaniReviewView: View {
         .onChange(of: review.phase) { focused = true }
     }
 
+    private func subjectTile(_ s: WKSubject) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12).fill(s.color)
+            if let chars = s.characters {
+                Text(chars).font(.system(size: 64, weight: .bold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, 12)
+            } else if let url = s.image {
+                RadicalImage(url: url).frame(width: 56, height: 56)
+            }
+        }
+        .frame(height: 120)
+    }
+
+    /// A new item: what it is, everything about it, and the way on.
+    private func teaching(_ card: WKReview.Card) -> some View {
+        let s = card.subject
+        let last = review.teachIndex == review.teachCount - 1
+        return VStack(alignment: .leading, spacing: 0) {
+            subjectTile(s)
+            Text("\(Text(s.kindName)) \(Text(s.primaryMeaning).bold())")
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color(white: 0.27)))
+                .padding(.top, 10).padding(.bottom, 8)
+            ScrollView {
+                info(card)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { infoHeight = $0 }
+            }
+            .frame(height: min(max(infoHeight, 40), 240))
+            // A new item starts at the top.
+            .id(card.assignment)
+            HStack {
+                Button("Back") { review.step(-1) }.buttonStyle(.plain)
+                    .disabled(review.teachIndex == 0).opacity(review.teachIndex == 0 ? 0.35 : 1)
+                Spacer()
+                Text("\(review.teachIndex + 1) of \(review.teachCount)").monospacedDigit()
+                Spacer()
+                Button(last ? "Quiz (Return)" : "Next (Return)") { review.step(1) }.buttonStyle(.plain)
+            }
+            .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 10)
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onKeyPress(.leftArrow) { review.step(-1); return .handled }
+        .onKeyPress(.rightArrow) { review.step(1); return .handled }
+        .onKeyPress(.return) { review.step(1); return .handled }
+        .onAppear { focused = true }
+    }
+
     private var fieldColor: Color {
         switch review.verdict {
         case .right, .close: Color(red: 0.53, green: 0.8, blue: 0).opacity(0.85)
@@ -530,7 +656,8 @@ struct WaniKaniReviewView: View {
 
     private var finished: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(review.total == 0 ? "No reviews right now" : "Done: \(review.finished) reviewed, \(review.percent)% right")
+            Text(review.total == 0 ? "No \(review.lesson ? "lessons" : "reviews") right now"
+                 : "Done: \(review.finished) \(review.lesson ? "learned" : "reviewed"), \(review.percent)% right")
                 .font(.system(size: 14, weight: .semibold))
             Button { review.quit() } label: {
                 Text("Back").frame(maxWidth: .infinity).padding(.vertical, 7)

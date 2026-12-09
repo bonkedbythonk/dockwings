@@ -7,8 +7,9 @@
 // as a quiet widget: a known kanji or word (Guru or higher, sampled daily) and the next
 // wave of reviews. A level-up flashes the tile gold for a minute. Clicking opens a drawer
 // with level progress (90% of the level's kanji passed), the review forecast, your worst
-// leeches and buttons to start studying. Reviews run inside the drawer
-// (WaniKaniReview.swift); lessons open the site, and while you do them the
+// leeches and buttons to start studying. Reviews and lessons run inside the
+// drawer (WaniKaniReview.swift). Lessons can also be opened on the site from
+// the widget's menu, and while you do them there the
 // notch shows a WaniKani tile and today's lessons (also over a full-screen
 // browser; until none are left, or 20 minutes without a new one). Reviews in
 // the drawer show the tile with their progress the same way. Meanwhile the
@@ -79,6 +80,8 @@ final class WaniKani: ObservableObject {
     @Published private(set) var reviewing = false
     func setReviewing(_ on: Bool) {
         if reviewing != on { reviewing = on }
+        // Studying here ends the watch on lessons opened on the site.
+        if on { lessonsActive = nil; showLessons() }
         if !on, reviewsShown != nil { reviewsShown = nil; Notch.shared.clear("wk-reviews") }
     }
     private var reviewsShown: String? { didSet { syncInNotch() } }
@@ -97,7 +100,7 @@ final class WaniKani: ObservableObject {
     /// The notch during a review in the drawer: the tile left of the camera,
     /// reviews done right of it; gone once the finished screen shows (the
     /// last right answer still waits for Return).
-    func showReviews(done: Int, of total: Int, over: Bool) {
+    func showReviews(done: Int, of total: Int, over: Bool, lesson: Bool) {
         guard reviewing, total > 0, !over else {
             if reviewsShown != nil { reviewsShown = nil; Notch.shared.clear("wk-reviews") }
             return
@@ -107,7 +110,7 @@ final class WaniKani: ObservableObject {
         let first = reviewsShown == nil
         reviewsShown = count
         Notch.shared.post(NotchAlert(id: "wk-reviews", icon: .image(Self.tile), trailing: .text(count, .white.opacity(0.7)),
-                                     title: "WaniKani reviews", subtitle: "\(total - done) left", duration: 0,
+                                     title: lesson ? "WaniKani lessons" : "WaniKani reviews", subtitle: "\(total - done) left", duration: 0,
                                      tapOpens: !Config.bar, action: { Drawers.shared.toggle("wanikani") }))
         // Dock bar: reviews happen at the top of the screen, in the notch
         // grown into the WaniKani panel (easier on the eyes than the Dock).
@@ -120,6 +123,10 @@ final class WaniKani: ObservableObject {
     /// A review finished here: count it at once, so closing the review
     /// doesn't show the old count until the next refresh.
     func reviewed() { if reviews > 0 { reviews -= 1 } }
+    func learned() {
+        if lessons > 0 { lessons -= 1 }
+        lessonsToday += 1
+    }
     func setReviewTile(_ tile: WKReviewTile) { if reviewTile != tile { reviewTile = tile } }
     /// The next hour with reviews coming.
     var nextWave: (hour: Date, count: Int)? { forecast.first { $0.count > 0 } }
@@ -673,6 +680,7 @@ struct WaniKaniDrawer: View {
         .onAppear {
             wk.refreshDetails()
             if Config.demo != nil, UserDefaults.standard.string(forKey: "Review") != nil, review.phase == .idle { review.start() }
+            if Config.demo != nil, UserDefaults.standard.string(forKey: "Lesson") != nil, review.phase == .idle { review.start(lessons: true) }
         }
     }
 
@@ -730,7 +738,7 @@ struct WaniKaniDrawer: View {
                 }
             }
             HStack(spacing: 10) {
-                Button { wk.startLessons() } label: {
+                Button { if wk.lessons > 0 || Config.demo != nil { review.start(lessons: true) } else { wk.startLessons() } } label: {
                     Text("Lessons").frame(maxWidth: .infinity).padding(.vertical, 7)
                         .background(RoundedRectangle(cornerRadius: 8).fill(WK.blue.opacity(wk.lessonsLeft > 0 ? 0.9 : 0.25)))
                 }
