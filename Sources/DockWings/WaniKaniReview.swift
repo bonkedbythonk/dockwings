@@ -488,6 +488,9 @@ func wkMarkup(_ text: String) -> AttributedString {
 struct WaniKaniReviewView: View {
     @ObservedObject var review: WKReview
     @FocusState private var focused: Bool
+    /// The teach screen's own: sharing `focused`, leaving it took the focus
+    /// from the quiz's field.
+    @FocusState private var teachFocused: Bool
     @State private var infoHeight: CGFloat = 0
 
     var body: some View {
@@ -592,7 +595,8 @@ struct WaniKaniReviewView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: review.showInfo)
-        .onAppear { focused = true }
+        // A turn later: the field isn't there to take it yet.
+        .onAppear { DispatchQueue.main.async { focused = true } }
         .onChange(of: review.phase) { focused = true }
     }
 
@@ -639,11 +643,11 @@ struct WaniKaniReviewView: View {
         }
         .focusable()
         .focusEffectDisabled()
-        .focused($focused)
+        .focused($teachFocused)
         .onKeyPress(.leftArrow) { review.step(-1); return .handled }
         .onKeyPress(.rightArrow) { review.step(1); return .handled }
         .onKeyPress(.return) { review.step(1); return .handled }
-        .onAppear { focused = true }
+        .onAppear { DispatchQueue.main.async { teachFocused = true } }
     }
 
     private var fieldColor: Color {
