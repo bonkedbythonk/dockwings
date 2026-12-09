@@ -345,7 +345,10 @@ final class Notch: ObservableObject {
                         : NotchAlert(id: "music", icon: art.map { .image($0) } ?? .symbol("music.note", .white),
                                      title: title, subtitle: artist, duration: 0, action: { music.openPlayer() })
                     // Paused under the pointer: the card stays, now paused.
-                    if hovering, let paused = self.pausedMusic, alert?.id == "music" { show(paused) } else { expanded = false; clear("music") }
+                    // Only the music's own player folds: a review grown in the notch
+                    // stays (a pause between tracks folded it, letting Claude in).
+                    if hovering, let paused = self.pausedMusic, alert?.id == "music" { show(paused) }
+                    else { if alert?.id == "music" { expanded = false }; clear("music") }
                     return
                 }
                 self.pausedMusic = nil
