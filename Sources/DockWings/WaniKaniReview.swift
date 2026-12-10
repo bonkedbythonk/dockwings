@@ -488,9 +488,9 @@ func wkMarkup(_ text: String) -> AttributedString {
 struct WaniKaniReviewView: View {
     @ObservedObject var review: WKReview
     @FocusState private var focused: Bool
-    /// The teach screen's own: sharing `focused`, leaving it took the focus
-    /// from the quiz's field.
-    @FocusState private var teachFocused: Bool
+    /// Watches the arrow and Return keys on the teach screen. Not SwiftUI
+    /// focus: a click on a button or the text took it away.
+    @State private var teachKeys: Any?
     @State private var infoHeight: CGFloat = 0
 
     var body: some View {
@@ -641,13 +641,23 @@ struct WaniKaniReviewView: View {
             }
             .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 10)
         }
-        .focusable()
-        .focusEffectDisabled()
-        .focused($teachFocused)
-        .onKeyPress(.leftArrow) { review.step(-1); return .handled }
-        .onKeyPress(.rightArrow) { review.step(1); return .handled }
-        .onKeyPress(.return) { review.step(1); return .handled }
-        .onAppear { DispatchQueue.main.async { teachFocused = true } }
+        .onAppear {
+            guard teachKeys == nil else { return }
+            teachKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [review] event in
+                // Left; right, Return, keypad Enter.
+                let by = event.keyCode == 123 ? -1 : [124, 36, 76].contains(event.keyCode) ? 1 : 0
+                let used = MainActor.assumeIsolated {
+                    guard by != 0, review.phase == .teaching else { return false }
+                    review.step(by)
+                    return true
+                }
+                return used ? nil : event
+            }
+        }
+        .onDisappear {
+            if let teachKeys { NSEvent.removeMonitor(teachKeys) }
+            teachKeys = nil
+        }
     }
 
     private var fieldColor: Color {
