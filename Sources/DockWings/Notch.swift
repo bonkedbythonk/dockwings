@@ -256,13 +256,20 @@ final class Notch: ObservableObject {
         guard !queue.isEmpty else { alert = nil; return }
         // Others before the music: it joins them beside the camera (shared
         // notch), while one waiting behind the music would be hidden.
-        let next = queue.remove(at: queue.firstIndex { $0.id != "music" } ?? 0)
+        let i = queue.firstIndex { $0.id != "music" } ?? 0
+        let next = queue[i]
         // The music was already showing beside it: the next one (or the
         // music itself) takes over in one move, without the notch closing
         // in between. So does whatever the volume HUD covered.
-        if next.id == "music" || music != nil || id == "hud" { show(next); return }
+        if next.id == "music" || music != nil || id == "hud" { show(queue.remove(at: i)); return }
         alert = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if self.alert == nil { self.show(next) } }
+        // It stays queued until it shows: something else can get in first
+        // (the paused track, as the pointer is still there after a swipe),
+        // and a WaniKani review taken out of the queue was lost for good.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard self.alert == nil, let i = self.queue.firstIndex(where: { $0.id == next.id }) else { return }
+            self.show(self.queue.remove(at: i))
+        }
     }
 
     private func show(_ a: NotchAlert, fresh: Bool = false) {
