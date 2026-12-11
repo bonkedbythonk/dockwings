@@ -166,15 +166,25 @@ final class Notch: ObservableObject {
     @Published var fullScreen = false {
         didSet {
             guard fullScreen != oldValue else { return }
-            guard fullScreen else { let back = parked; parked = []; back.forEach(post); return }
+            guard fullScreen else { if !locked { unpark() }; return }
             let all = [alert].compactMap { $0 } + queue
             let wk = all.filter { Self.parks($0.id) }
             if expanded { expanded = false }
             for id in all.map(\.id) where !Self.fullScreenOK(id) { forceClear(id) }
-            parked = wk
+            park(wk)
         }
     }
+    /// Music and WaniKani set aside by a full-screen app or the lock screen.
     private var parked: [NotchAlert] = []
+    private func park(_ alerts: [NotchAlert]) {
+        parked.removeAll { p in alerts.contains { $0.id == p.id } }
+        parked += alerts
+    }
+    private func unpark() {
+        let back = parked
+        parked = []
+        back.forEach(post)
+    }
     private static func parks(_ id: String) -> Bool { id == "music" || (id.hasPrefix("wk-") && id != "wk-open") }
 
     /// The screen is locked: the notch sits on the lock screen and shows
@@ -183,7 +193,13 @@ final class Notch: ObservableObject {
         didSet {
             guard locked != oldValue else { return }
             if locked {
-                for id in [alert?.id].compactMap({ $0 }) + queue.map(\.id) where !Self.lockSafe.contains(id) { forceClear(id) }
+                // A WaniKani review comes back after unlocking: dropped, it
+                // was in neither the notch nor the Dock.
+                let all = [alert].compactMap { $0 } + queue
+                for id in all.map(\.id) where !Self.lockSafe.contains(id) { forceClear(id) }
+                park(all.filter { Self.parks($0.id) && !Self.lockSafe.contains($0.id) })
+            } else {
+                unpark()
             }
             lockChanged?(locked)
         }
