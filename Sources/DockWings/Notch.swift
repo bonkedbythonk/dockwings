@@ -719,8 +719,9 @@ struct NotchView: View {
                 if !glass, let a = notch.alert, Notch.grows(a.id) {
                     let on = phase == .compact(Self.key(a.id))
                     compact(a)
-                        // Only the showing and hiding is instant; the move animates.
-                        .animation(nil) { $0.opacity(on ? 1 : 0) }
+                        // Showing is instant; hiding (the card opening) fades.
+                        .opacity(on ? 1 : 0)
+                        .animation(on ? nil : .easeOut(duration: 0.2), value: on)
                         .padding(.horizontal, flare)
                         .allowsHitTesting(phase == .compact(Self.key(a.id)))
                         .transition(.blurIn(Self.key(a.id)))
@@ -894,9 +895,14 @@ struct NotchView: View {
 /// held over it they doubled up.
 private struct CardBand: ViewModifier {
     @ObservedObject private var notch = Notch.shared
+    @State private var appeared = false
     func body(content: Content) -> some View {
         let folded = Notch.grows(notch.alert?.id) && !notch.showsCard
-        return content.animation(nil) { $0.opacity(folded ? 0 : 1) }
+        let shown = !folded && appeared
+        // Folding hides at once; opening fades in as the small view fades out.
+        return content.opacity(shown ? 1 : 0)
+            .animation(shown ? .easeIn(duration: 0.2) : nil, value: shown)
+            .onAppear { appeared = true }
     }
 }
 
