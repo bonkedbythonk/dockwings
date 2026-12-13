@@ -721,7 +721,7 @@ struct NotchView: View {
                     compact(a)
                         // Showing is instant; hiding (the card opening) fades.
                         .opacity(on ? 1 : 0)
-                        .animation(on ? nil : .easeOut(duration: 0.2), value: on)
+                        .animation(on ? nil : .easeOut(duration: 0.5), value: on)
                         .padding(.horizontal, flare)
                         .allowsHitTesting(phase == .compact(Self.key(a.id)))
                         .transition(.blurIn(Self.key(a.id)))
@@ -901,7 +901,7 @@ private struct CardBand: ViewModifier {
         let shown = !folded && appeared
         // Folding hides at once; opening fades in as the small view fades out.
         return content.opacity(shown ? 1 : 0)
-            .animation(shown ? .easeIn(duration: 0.2) : nil, value: shown)
+            .animation(shown ? .easeIn(duration: 0.5) : nil, value: shown)
             .onAppear { appeared = true }
     }
 }
