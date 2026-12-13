@@ -64,6 +64,12 @@ enum DockSpacers {
 
     private static func adjust() {
         guard let screen = NSScreen.main, let items = DockGeometry.items() else { return }
+        // Magnification grows the tiles under the pointer: measured then, the
+        // spacers come out wrong. Count once it has left.
+        if let dock = DockGeometry.usableDock()?.rect, dock.insetBy(dx: 0, dy: -60).contains(NSEvent.mouseLocation) {
+            schedule()
+            return
+        }
         // Restarting again within seconds would be a flicker storm.
         guard Date().timeIntervalSince(lastRestart) > 8 else { schedule(); return }
         let tile = CGFloat(tileSize() > 0 ? tileSize() : 54)
