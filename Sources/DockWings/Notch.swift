@@ -637,6 +637,11 @@ struct NotchView: View {
     /// One-line alerts and the HUD: both sides as wide, so the notch grows
     /// evenly around the camera.
     private let hudSide: CGFloat = 44
+    /// Room for the trailing count: "100/100" is wider than the usual side.
+    private func side(_ a: NotchAlert?) -> CGFloat {
+        guard case let .text(s, _)? = a?.trailing else { return hudSide }
+        return max(hudSide, CGFloat(s.count) * 7.5 + 10)
+    }
     /// The HUD, like Alcove's: icon and "Sound" on the left, a long bar on the right.
     private let hudWide: CGFloat = 84
 
@@ -657,7 +662,7 @@ struct NotchView: View {
         case .idle: (n.width - 6, n.height - 2, 0, 8)
         case _ where glass: (n.width - 6, n.height - 2, 0, 8)
         case .compact where notch.alert?.label != nil || notch.ears: (n.width + 2 * hudWide + 12, n.height, 6, 12)
-        case .compact: (n.width + 2 * hudSide + 12, n.height, 6, 10)
+        case .compact: (n.width + 2 * side(notch.alert) + 12, n.height, 6, 10)
         // Fixed heights, so the notch springs between card and player
         // instead of jumping to the content's size.
         case .card where Notch.grows(notch.alert?.id): (musicCardWidth, cardHeight, 10, 24)
@@ -829,7 +834,7 @@ struct NotchView: View {
                 }
                 .frame(width: hudSide)
                 Spacer(minLength: 0)
-                NotchTrailing(trailing: a.trailing).frame(width: hudSide)
+                NotchTrailing(trailing: a.trailing).frame(width: side(a))
             }
         }
         .frame(height: notch.size.height)
