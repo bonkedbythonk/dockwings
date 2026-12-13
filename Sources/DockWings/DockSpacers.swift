@@ -3,7 +3,7 @@
 // as its tiles, so changing its width means rewriting the two spacer runs in
 // com.apple.dock and restarting the Dock (a moment of flicker). To keep that
 // rare, a side widens as soon as its widgets need more room, but narrows only
-// after it has needed less for 5 minutes; never past the widest macOS allows
+// after it has needed less for 20 seconds; never past the widest macOS allows
 // (overfilling shrinks every icon). Counted again when an app opens or
 // quits, the Dock's width changes, and every 5 s. Only spacer tiles are touched.
 import AppKit
@@ -16,7 +16,7 @@ enum DockSpacers {
     static var wanted: (() -> (left: CGFloat, right: CGFloat)?)?
     /// Since when a side has wanted fewer spacers than it has.
     private static var narrowSince: Date?
-    static let narrowAfter: TimeInterval = 5 * 60
+    static let narrowAfter: TimeInterval = 20
 
     static func start() {
         guard Config.bar else { return }
@@ -40,7 +40,7 @@ enum DockSpacers {
                 if now != size || wide != width { size = now; width = wide; schedule() }
             }
         }
-        // Widgets coming and going (and the 5 minutes running out).
+        // Widgets coming and going (and the narrowing wait running out).
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
             MainActor.assumeIsolated { if pending == nil { adjust() } }
         }
