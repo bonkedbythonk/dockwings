@@ -243,6 +243,16 @@ final class Notch: ObservableObject {
         // A WaniKani review open in the notch isn't interrupted: other
         // alerts (the volume HUD aside) wait until it closes.
         if reviewing, a.id != "hud", !a.id.hasPrefix("wk-") { queue.append(a); return }
+        // A track coming back (Tide pauses between songs) can get in during
+        // the gap before a waiting WaniKani alert shows. Behind the music it
+        // is in neither place, so it takes the notch and the music joins it.
+        if a.id == "music", !showsCard, alert == nil || alert?.id == "music",
+           let i = queue.firstIndex(where: { $0.id != "music" && $0.duration == 0 }) {
+            let waiting = queue.remove(at: i)
+            queue.append(a)
+            show(waiting)
+            return
+        }
         guard var current = alert, current.id != a.id else { show(a); return }
         if current.duration > 0 && a.duration > 0 && !a.jumpsQueue { queue.append(a); return }
         if current.duration == 0 {
