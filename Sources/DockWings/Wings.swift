@@ -122,7 +122,10 @@ final class WingPlan: ObservableObject {
         // a Health warning (a minute of high CPU) unless critical (priority 8:
         // memory full, overheating, disk nearly full).
         let counted = mine.filter { $0.id != "latest" && $0.id != "clipboard" && ($0.id != "health" || $0.priority >= 8) }
-        wanted[side] = counted.reduce(0) { $0 + (widths[$1.id] ?? 140) } + CGFloat(max(counted.count - 1, 0)) * Self.spacing
+        // Claude counts as its mark only: its text comes and goes with the
+        // session, and the Dock must not widen for it.
+        func countedWidth(_ id: String) -> CGFloat { (id == "claude" ? widths["claude~compact"] : nil) ?? widths[id] ?? 140 }
+        wanted[side] = counted.reduce(0) { $0 + countedWidth($1.id) } + CGFloat(max(counted.count - 1, 0)) * Self.spacing
             + Self.margin + Self.minDockMargin + (side == .left ? Self.barLineInset : 0)
             + (holes[side] ?? []).reduce(0) { $0 + $1.upperBound - $1.lowerBound + Self.spacing }
         let first = assign(items, to: side)
