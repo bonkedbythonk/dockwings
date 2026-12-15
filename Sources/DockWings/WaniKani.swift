@@ -493,7 +493,7 @@ struct WaniKaniView: View {
                 .lineLimit(1).fixedSize()
                 .background { if wk.celebrating { GoldBurst() } }
             if !compact {
-                Text(title).font(.system(size: 14, weight: .semibold)).contentTransition(.numericText())
+                Text(quietTitle).font(.system(size: 14, weight: .semibold)).contentTransition(.numericText())
                     .lineLimit(1)
                     // The idle item changes every few minutes; a fixed width keeps
                     // the wing from re-flowing.
@@ -549,6 +549,11 @@ struct WaniKaniView: View {
         .tapAction { if Config.bar { WaniKani.shared.openInNotch() } else { Drawers.shared.toggle("wanikani") } }
         .contextMenu { menu }
         .animation(.spring(duration: 0.4, bounce: 0.2), value: wk.reviews)
+    }
+
+    /// Dock bar at rest: waiting lessons are just the number.
+    private var quietTitle: String {
+        wk.connected && !wk.celebrating && idle == nil && wk.hasWork && wk.reviews == 0 ? "\(wk.lessonsLeft)" : title
     }
 
     private var title: String {
