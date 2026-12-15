@@ -557,7 +557,7 @@ struct WaniKaniView: View {
         if let idle { return idle.meaning + " · " + idle.reading }
         if !wk.hasWork { return "All done" }
         if wk.reviews > 0 { return "\(wk.reviews) review\(wk.reviews == 1 ? "" : "s")" }
-        return "\(wk.lessonsLeft) lesson\(wk.lessonsLeft == 1 ? "" : "s") to go"
+        return "\(wk.lessonsLeft) lesson\(wk.lessonsLeft == 1 ? "" : "s")"
     }
 
     private var subtitle: String {
