@@ -2,7 +2,9 @@
 // the separator) so each wing has room for its widgets. The Dock is as long
 // as its tiles, so changing its width means rewriting the two spacer runs in
 // com.apple.dock and restarting the Dock (a moment of flicker). To keep that
-// rare, a side widens as soon as its widgets need more room, but narrows only
+// rare, a side widens only after its widgets have needed more room for 25
+// seconds (a Claude session starting or a long name passing by is not worth a
+// restart; meanwhile widgets shrink or take a later page), and narrows only
 // after it has needed less for 20 seconds; never past the widest macOS allows
 // (overfilling shrinks every icon). Counted again when an app opens or
 // quits, the Dock's width changes, and every 5 s. Only spacer tiles are touched.
@@ -17,6 +19,8 @@ enum DockSpacers {
     /// Since when a side has wanted fewer spacers than it has.
     private static var narrowSince: Date?
     static let narrowAfter: TimeInterval = 20
+    private static var widenSince: Date?
+    static let widenAfter: TimeInterval = 25
 
     static func start() {
         guard Config.bar else { return }
@@ -119,15 +123,19 @@ enum DockSpacers {
             func tiles(_ w: CGFloat) -> Int { max(1, Int((w / per).rounded(.up))) }
             base = min(max(tiles(want.left), tiles(want.right)), max(1, room / 2))
         }
-        // Wider at once; narrower only after needing less for a while (an
-        // overflow is fixed at once).
+        // Wider only after needing more for a while, narrower only after needing
+        // less for a while (an overflow is fixed at once).
         let nowBase = min(now.left - max(0, whole), now.right - max(0, -whole))
+        widenSince = base > nowBase ? (widenSince ?? Date()) : nil
+        let widened = widenSince.map { Date().timeIntervalSince($0) >= widenAfter } ?? false
+        if base > nowBase, !widened, now.left + now.right <= most { base = nowBase }
         narrowSince = base < nowBase ? (narrowSince ?? Date()) : nil
         let waited = narrowSince.map { Date().timeIntervalSince($0) >= narrowAfter } ?? false
         if base < nowBase, !waited, now.left + now.right <= most { base = min(nowBase, max(1, room / 2)) }
         let next = Spacers(left: base + max(0, whole), right: base + max(0, -whole), halfLeft: half && rest > 0, halfRight: half && rest < 0)
         guard next != now else { return }
         narrowSince = nil
+        widenSince = nil
         rewrite(next)
     }
 
