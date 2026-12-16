@@ -223,7 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launches, quits and Space changes already relayout; this catches
         // the rest (icons dragged in or out of the Dock).
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in
-            MainActor.assumeIsolated { self.layout() }
+            // A video's full screen can finish after the check on the Space change.
+            MainActor.assumeIsolated { self.layout(); self.checkFullScreen() }
         }
         // The screenshot thumbnail only needs watching while the screenshot
         // UI runs. It is a background app, which the launch notifications
@@ -376,8 +377,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// A full-screen app in front: its window covers the whole screen,
-    /// menu bar area included (a maximised window stops below the menu bar).
+    /// A full-screen app in front: its window reaches the screen's bottom and
+    /// is as tall as everything under the camera (most stay below it on a
+    /// notched screen; a maximised window stops above the Dock).
     private func checkFullScreen() {
         guard let screen = Notch.locate()?.screen, let app = NSWorkspace.shared.frontmostApplication,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
@@ -385,7 +387,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let full = list.contains { w in
             guard w[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier, w[kCGWindowLayer as String] as? Int == 0,
                   let b = w[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: b) else { return false }
-            return rect.size == screen.frame.size
+            // Window bounds count down from the primary screen's top.
+            let bottom = (NSScreen.screens.first?.frame.height ?? 0) - screen.frame.minY
+            return rect.width == screen.frame.width && abs(rect.maxY - bottom) < 1
+                && rect.height >= screen.frame.height - screen.safeAreaInsets.top
         }
         if Notch.shared.fullScreen != full { Notch.shared.fullScreen = full }
     }
