@@ -62,6 +62,7 @@ final class ClaudeStatus: ObservableObject {
             ]
             return
         }
+        guard WidgetPrefs.on("claude") else { return }
         DistributedNotificationCenter.default().addObserver(forName: ClaudeNotice.name, object: nil, queue: .main) { [weak self] note in
             let info = note.userInfo ?? [:]
             MainActor.assumeIsolated { self?.handle(info) }

@@ -337,9 +337,16 @@ struct SetupView: View {
         defaults.set(bar, forKey: "Bar")
         defaults.set(true, forKey: "SetUpDone")
         if picked.contains("claude") { p.setClaude(true) }
-        // With the launch agent, launchd starts its own copy and this one quits.
-        if atLogin { p.setLogin(true) }
-        if !atLogin || Launcher.underLaunchd { restart() }
+        // launchd's copy reads these straight away.
+        defaults.synchronize()
+        // Turning the agent on starts launchd's copy and quits this one. Already
+        // under launchd, registering again would end this process midway.
+        if atLogin, !Launcher.underLaunchd {
+            p.setLogin(true)
+            if Launcher.isOn { return }
+        }
+        if !atLogin, Launcher.underLaunchd { Launcher.set(false) }
+        restart()
     }
 }
 
@@ -415,7 +422,7 @@ private struct WidgetToggle: View {
     }
 
     var body: some View {
-        Toggle(isOn: Binding(get: { !off }, set: {
+        Toggle(isOn: Binding(get: { !off && (id != "claude" || ClaudeHooks.installed) }, set: {
             off = !$0
             // Claude Code's hooks come and go with its widget.
             if id == "claude" { ClaudeHooks.set($0) }

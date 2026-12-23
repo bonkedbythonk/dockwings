@@ -88,6 +88,7 @@ final class Health: ObservableObject {
             batteryTime = "3h 40m to 20%"
             return
         }
+        guard ["health", "mac", "batteries"].contains(where: WidgetPrefs.on) else { return }
         sample()
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample() }

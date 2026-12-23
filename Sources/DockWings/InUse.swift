@@ -30,6 +30,7 @@ final class InUse: ObservableObject {
             state = State(microphone: true, camera: true, pid: nil, name: "FaceTime")
             return
         }
+        guard WidgetPrefs.on("inuse") else { return }
         check()
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }

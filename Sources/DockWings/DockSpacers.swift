@@ -76,6 +76,13 @@ enum DockSpacers {
         }
         // Restarting again within seconds would be a flicker storm.
         guard Date().timeIntervalSince(lastRestart) > 8 else { schedule(); return }
+        // No spacers on a side yet (first run, or back from a normal Dock): add
+        // one each, the next pass measures them and sizes the runs.
+        let seeded = current()
+        if seeded.left == 0 || seeded.right == 0 {
+            rewrite(Spacers(left: max(1, seeded.left), right: max(1, seeded.right)))
+            return
+        }
         let tile = CGFloat(tileSize() > 0 ? tileSize() : 54)
         // macOS keeps the Dock's list at least 68 pt from each screen edge
         // (measured on macOS 27, tile sizes 46 and 54).
