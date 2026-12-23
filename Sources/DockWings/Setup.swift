@@ -218,17 +218,19 @@ private struct ShellHookRow: View {
 @MainActor
 private func restart() {
     UserDefaults.standard.synchronize()
-    let task = Process()
-    if Launcher.underLaunchd {
+    if Launcher.underLaunchd, Launcher.isOn {
+        let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         task.arguments = ["kickstart", "-k", "gui/\(getuid())/\(Launcher.label)"]
         try? task.run()
     } else {
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; open \"$0\"",
-                          Bundle.main.bundlePath, "\(ProcessInfo.processInfo.processIdentifier)"]
-        try? task.run()
-        NSApp.terminate(nil)
+        // Without the launch agent (launchd drops the job once its file is
+        // gone), open a second copy and quit this one.
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
     }
 }
 
@@ -324,7 +326,7 @@ struct SetupView: View {
             p.setLogin(true)
             if Launcher.isOn { return }
         }
-        if !atLogin, Launcher.underLaunchd { Launcher.set(false) }
+        if !atLogin { Launcher.set(false) }
         restart()
     }
 }

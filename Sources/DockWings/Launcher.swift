@@ -42,7 +42,9 @@ enum Launcher {
     /// item becomes the launch agent.
     /// True when it moved (launchd's copy is starting up now).
     static func migrate() -> Bool {
-        let old = SMAppService.agent(plistName: "local.dockwings.agent.plist").status != .notRegistered
+        // Only a registration that is really on: an agent that never existed
+        // reports `.notFound`, which would turn login back on at every launch.
+        let old = SMAppService.agent(plistName: "local.dockwings.agent.plist").status == .enabled
             || SMAppService.mainApp.status == .enabled
         guard old, !isOn else { return false }
         set(true)
