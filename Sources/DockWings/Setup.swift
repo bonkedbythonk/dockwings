@@ -1,8 +1,8 @@
 // First-time setup and the Settings window. Setup runs once (until
-// `SetUpDone` is set): pick widgets and integrations, the Dock style, then only
-// the permissions those need. Nothing else starts until it is finished, when
+// `SetUpDone` is set): pick widgets and integrations, then only the
+// permissions those need. Nothing else starts until it is finished, when
 // DockWings restarts. Settings opens whenever DockWings is launched again
-// (Spotlight, Finder); widget and Dock changes restart it when the window closes.
+// (Spotlight, Finder); widget changes restart it when the window closes.
 import AppKit
 import CoreLocation
 import EventKit
@@ -214,21 +214,7 @@ private struct ShellHookRow: View {
     }
 }
 
-private struct DockStylePicker: View {
-    @Binding var bar: Bool
-
-    var body: some View {
-        Picker("Dock style", selection: $bar) {
-            Text("Stretched: widgets inside the Dock").tag(true)
-            Text("Normal: widgets beside the Dock").tag(false)
-        }
-        .pickerStyle(.radioGroup)
-        Text("Stretched adds blank spacer tiles to your Dock and restarts it when their number changes. Switching to Normal removes them.")
-            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Starts a fresh copy, so widget and Dock choices take effect.
+/// Starts a fresh copy, so widget choices take effect.
 @MainActor
 private func restart() {
     UserDefaults.standard.synchronize()
@@ -246,15 +232,14 @@ private func restart() {
     }
 }
 
-/// First-time setup: welcome, widgets, Dock style, permissions, extras.
+/// First-time setup: welcome, widgets, permissions, extras.
 struct SetupView: View {
     @ObservedObject var p: Permissions
     // `SetupPage` is a test aid for screenshots.
     @State private var page = UserDefaults.standard.integer(forKey: "SetupPage")
     @State private var picked = Set(WidgetPrefs.general.map(\.id)).subtracting(["clipboard"])
-    @State private var bar = true
     @State private var atLogin = true
-    private let last = 4
+    private let last = 3
 
     var body: some View {
         VStack(spacing: 0) {
@@ -264,7 +249,7 @@ struct SetupView: View {
                     VStack(spacing: 14) {
                         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
                         Text("Welcome to DockWings").font(.system(size: 24, weight: .bold))
-                        Text("Quiet widgets in the empty space beside your Dock. You pick which ones, and they only show up when they have something to say.")
+                        Text("Quiet widgets in the empty space beside your Dock. You pick which ones, and they only show up when they have something to say. To make room, DockWings adds blank spacer tiles to your Dock.")
                             .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 380)
                     }
                 case 1:
@@ -279,11 +264,6 @@ struct SetupView: View {
                         }
                     }
                 case 2:
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Dock style").font(.system(size: 20, weight: .bold))
-                        DockStylePicker(bar: $bar).labelsHidden()
-                    }
-                case 3:
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Permissions").font(.system(size: 20, weight: .bold))
                         PermissionRows(p: p) { picked.contains($0) }
@@ -334,7 +314,6 @@ struct SetupView: View {
     private func finish() {
         let defaults = UserDefaults.standard
         for widget in WidgetPrefs.all { defaults.set(!picked.contains(widget.id), forKey: WidgetPrefs.key(widget.id)) }
-        defaults.set(bar, forKey: "Bar")
         defaults.set(true, forKey: "SetUpDone")
         if picked.contains("claude") { p.setClaude(true) }
         // launchd's copy reads these straight away.
@@ -350,10 +329,9 @@ struct SetupView: View {
     }
 }
 
-/// Settings: widgets, Dock, permissions, extras.
+/// Settings: widgets, permissions, extras.
 struct SettingsView: View {
     @ObservedObject var p: Permissions
-    @AppStorage("Bar") private var bar = true
     @AppStorage("reposFolder") private var repos: String?
     @AppStorage(WidgetPrefs.key("claude")) private var claudeOff = false
     @AppStorage(WidgetPrefs.key("wanikani")) private var wanikaniOff = false
@@ -369,7 +347,6 @@ struct SettingsView: View {
                 }
                 if hasTide { LyricsToggle() }
             }
-            Section("Dock") { DockStylePicker(bar: $bar) }
             Section("Notch") { NotchToggles(claude: !claudeOff) }
             Section("Buddy") { BuddyRows() }
             if !wanikaniOff { Section("WaniKani") { WaniKaniTokenRow() } }
@@ -449,17 +426,14 @@ final class Windows {
             MainActor.assumeIsolated {
                 if let token = self?.closing { NotificationCenter.default.removeObserver(token) }
                 let after = Self.choices()
-                guard after.on != before.on || after.bar != before.bar else { return }
-                if before.bar, !after.bar { DockSpacers.remove() }
+                guard after != before else { return }
                 restart()
             }
         }
     }
 
     /// What needs a restart to take effect.
-    private static func choices() -> (on: [Bool], bar: Bool) {
-        (WidgetPrefs.all.map { WidgetPrefs.on($0.id) }, UserDefaults.standard.object(forKey: "Bar") as? Bool ?? true)
-    }
+    private static func choices() -> [Bool] { WidgetPrefs.all.map { WidgetPrefs.on($0.id) } }
 
     private func show<V: View>(title: String, _ view: V) {
         window?.close()

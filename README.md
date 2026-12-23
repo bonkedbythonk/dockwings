@@ -37,9 +37,9 @@ DockWings isn't signed with a developer certificate, so macOS may ask for Access
 
 <img src="docs/screenshots/setup.png" alt="Setup: choosing widgets" width="420">
 
-Setup asks which widgets you want, which Dock style, and only the permissions those need. Nothing on your Mac changes until you finish it. Open DockWings again from Spotlight or Finder to get to Settings.
+Setup asks which widgets you want, and only the permissions those need. Nothing on your Mac changes until you finish it. Open DockWings again from Spotlight or Finder to get to Settings.
 
-**Dock style.** *Stretched* (the default) pads the Dock edge to edge with blank spacer tiles and puts the widgets inside it, restarting the Dock when the number of tiles changes. *Normal* leaves your Dock alone and puts the widgets beside it.
+DockWings pads the Dock edge to edge with blank spacer tiles and puts the widgets inside it, restarting the Dock when the number of tiles changes. If you'd rather keep a normal Dock with the widgets beside it, run `defaults write local.dockwings Bar -bool NO`, restart DockWings, and drag the blank tiles out of the Dock.
 
 ## Widgets
 
@@ -64,9 +64,10 @@ All off unless you pick them.
 
 ## Uninstall
 
-1. In Settings, choose the *Normal* Dock style (removes the spacer tiles), switch off Claude Code (removes its hooks) and Open at login, then close Settings.
+1. In Settings, switch off Claude Code (removes its hooks) and Open at login, then close Settings.
 2. Open Settings again and quit DockWings.
-3. Delete DockWings from Applications. If you added the line to `~/.zshrc`, remove it.
+3. Drag the blank spacer tiles out of the Dock.
+4. Delete DockWings from Applications. If you added the line to `~/.zshrc`, remove it.
 
 ## Disclaimer
 
