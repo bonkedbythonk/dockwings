@@ -1,9 +1,8 @@
 // First-time setup and the Settings window. Setup runs once (until
-// `SetUpDone` is set) and walks through what DockWings shows, the macOS
-// permissions, and the optional extras. Settings opens whenever DockWings is
-// launched again (Spotlight, Finder) and lets you switch widgets on or off,
-// check permissions, install the Claude Code and terminal hooks, and set
-// launch at login.
+// `SetUpDone` is set): pick widgets and integrations, the Dock style, then only
+// the permissions those need. Nothing else starts until it is finished, when
+// DockWings restarts. Settings opens whenever DockWings is launched again
+// (Spotlight, Finder); widget and Dock changes restart it when the window closes.
 import AppKit
 import CoreLocation
 import EventKit
@@ -12,23 +11,34 @@ import SwiftUI
 
 /// The widgets you can switch off, in display order.
 enum WidgetPrefs {
-    static let all: [(id: String, name: String, symbol: String)] = [
-        ("music", "Music", "music.note"),
-        ("weather", "Weather", "cloud.sun"),
-        ("wanikani", "WaniKani", "character.book.closed.ja"),
-        ("claude", "Claude Code", "asterisk"),
-        ("job", "Finished commands", "terminal"),
-        ("latest", "Latest screenshot or download", "photo"),
-        ("todo", "Reminders", "checklist"),
-        ("clipboard", "Clipboard history", "doc.on.clipboard"),
-        ("batteries", "Batteries", "battery.75percent"),
-        ("mac", "Battery time and temperature", "laptopcomputer"),
-        ("health", "Mac health warnings", "cpu"),
-        ("inuse", "Microphone and camera in use", "mic"),
-        ("phone", "Phone apps about to expire", "iphone.gen3"),
+    typealias Widget = (id: String, name: String, symbol: String, detail: String)
+    /// Useful on any Mac.
+    static let general: [Widget] = [
+        ("music", "Music", "music.note", "What is playing in Music or Spotify, with controls."),
+        ("weather", "Weather", "cloud.sun", "Uses your location."),
+        ("todo", "Reminders", "checklist", "What is due, from your default list."),
+        ("latest", "Latest screenshot or download", "photo", "Drag it straight out of the Dock."),
+        ("clipboard", "Clipboard history", "doc.on.clipboard", "Recent copies. Skips passwords and keys."),
+        ("batteries", "Batteries", "battery.75percent", "Mac, AirPods and other devices."),
+        ("mac", "Battery time and temperature", "laptopcomputer", "Time left and how warm the Mac is."),
+        ("health", "Mac health warnings", "cpu", "Shows only when something is wrong."),
+        ("inuse", "Microphone and camera in use", "mic", "Which app is listening or watching."),
     ]
+    /// Need another app or account: off unless picked.
+    static let integrations: [Widget] = [
+        ("claude", "Claude Code", "asterisk", "Session status. Adds hooks to ~/.claude/settings.json."),
+        ("wanikani", "WaniKani", "character.book.closed.ja", "Japanese reviews. Paste your API token in Settings."),
+        ("job", "Finished commands", "terminal", "Long terminal commands. Needs one line in ~/.zshrc."),
+    ]
+    /// Only for people who have the tool that feeds it.
+    private static let phone: Widget = ("phone", "Phone apps about to expire", "iphone.gen3", "Sideloaded apps, from app-refresh.")
+    static var all: [Widget] {
+        let has = FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Application Support/app-refresh")
+        return general + integrations + (has ? [phone] : [])
+    }
 
     static func key(_ id: String) -> String { "off.\(id)" }
+    static func on(_ id: String) -> Bool { !UserDefaults.standard.bool(forKey: key(id)) }
 }
 
 /// Adds or removes DockWings in Claude Code's hooks (~/.claude/settings.json),
@@ -46,7 +56,14 @@ enum ClaudeHooks {
     }
 
     static func set(_ on: Bool) {
-        var json = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        // A file that exists but doesn't parse is left alone: writing over it
+        // would lose the user's own settings.
+        var json: [String: Any] = [:]
+        if FileManager.default.fileExists(atPath: file.path) {
+            guard let data = try? Data(contentsOf: file),
+                  let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            json = parsed
+        }
         var hooks = json["hooks"] as? [String: Any] ?? [:]
         for event in events {
             var groups = (hooks[event] as? [[String: Any]] ?? []).filter { group in
@@ -82,6 +99,22 @@ final class Permissions: ObservableObject {
         location = status == .authorizedAlways || status == .authorized
         claude = ClaudeHooks.installed
         loginItem = Launcher.isOn
+    }
+
+    private let location_ = CLLocationManager()
+
+    func askAccessibility() {
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+
+    func askReminders() {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .notDetermined else { return openPrivacy("Privacy_Reminders") }
+        EKEventStore().requestFullAccessToReminders { _, _ in }
+    }
+
+    func askLocation() {
+        guard location_.authorizationStatus == .notDetermined else { return openPrivacy("Privacy_LocationServices") }
+        location_.requestWhenInUseAuthorization()
     }
 
     func openPrivacy(_ pane: String) {
@@ -135,39 +168,41 @@ private struct Status: View {
     }
 }
 
-/// Permissions and extras, shared by setup and Settings.
+/// The permissions the switched-on widgets need, shared by setup and Settings.
 private struct PermissionRows: View {
     @ObservedObject var p: Permissions
+    var wants: (String) -> Bool = WidgetPrefs.on
 
     var body: some View {
         Row(symbol: "dock.rectangle", title: "Accessibility", detail: "To find exactly where the Dock is.") {
-            Status(ok: p.accessibility) { p.openPrivacy("Privacy_Accessibility") }
+            Status(ok: p.accessibility) { p.askAccessibility() }
         }
         Row(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-            detail: "To pick readable text colours from what is behind the wings. Nothing is saved.") {
+            detail: "Optional. To pick readable text colours from what is behind the wings. Nothing is saved.") {
             Status(ok: p.screen) {
                 if !CGRequestScreenCaptureAccess() { p.openPrivacy("Privacy_ScreenCapture") }
             }
         }
-        Row(symbol: "checklist", title: "Reminders", detail: "To show and add items from your default list.") {
-            Status(ok: p.reminders) { p.openPrivacy("Privacy_Reminders") }
+        if wants("todo") {
+            Row(symbol: "checklist", title: "Reminders", detail: "To show and add items from your default list.") {
+                Status(ok: p.reminders) { p.askReminders() }
+            }
         }
-        Row(symbol: "location", title: "Location", detail: "For the weather, rounded to about 10 km.") {
-            Status(ok: p.location) { p.openPrivacy("Privacy_LocationServices") }
+        if wants("weather") {
+            Row(symbol: "location", title: "Location", detail: "For the weather, rounded to about 10 km.") {
+                Status(ok: p.location) { p.askLocation() }
+            }
         }
         Text("Music, Desktop/Downloads and Bluetooth ask the first time they're used.")
             .font(.system(size: 11)).foregroundStyle(.secondary)
     }
 }
 
-private struct ExtraRows: View {
-    @ObservedObject var p: Permissions
+/// The line to add to ~/.zshrc for finished-command notices.
+private struct ShellHookRow: View {
     @State private var copied = false
 
     var body: some View {
-        Row(symbol: "asterisk", title: "Claude Code status", detail: "Adds hooks to ~/.claude/settings.json so sessions report working, waiting and done.") {
-            Toggle("", isOn: Binding(get: { p.claude }, set: { p.setClaude($0) })).toggleStyle(.switch).labelsHidden()
-        }
         Row(symbol: "terminal", title: "Finished commands", detail: "Add one line to ~/.zshrc to report terminal commands over 20 s.") {
             Button(copied ? "Copied" : "Copy line") {
                 NSPasteboard.general.clearContents()
@@ -176,38 +211,92 @@ private struct ExtraRows: View {
             }
             .controlSize(.small)
         }
-        Row(symbol: "power", title: "Open at login", detail: "Start DockWings when you log in.") {
-            Toggle("", isOn: Binding(get: { p.loginItem }, set: { p.setLogin($0) })).toggleStyle(.switch).labelsHidden()
-        }
     }
 }
 
-/// First-time setup: three short pages.
+private struct DockStylePicker: View {
+    @Binding var bar: Bool
+
+    var body: some View {
+        Picker("Dock style", selection: $bar) {
+            Text("Stretched: widgets inside the Dock").tag(true)
+            Text("Normal: widgets beside the Dock").tag(false)
+        }
+        .pickerStyle(.radioGroup)
+        Text("Stretched adds blank spacer tiles to your Dock and restarts it when their number changes. Switching to Normal removes them.")
+            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Starts a fresh copy, so widget and Dock choices take effect.
+@MainActor
+private func restart() {
+    UserDefaults.standard.synchronize()
+    let task = Process()
+    if Launcher.underLaunchd {
+        task.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        task.arguments = ["kickstart", "-k", "gui/\(getuid())/\(Launcher.label)"]
+        try? task.run()
+    } else {
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "while kill -0 $1 2>/dev/null; do sleep 0.2; done; open \"$0\"",
+                          Bundle.main.bundlePath, "\(ProcessInfo.processInfo.processIdentifier)"]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+}
+
+/// First-time setup: welcome, widgets, Dock style, permissions, extras.
 struct SetupView: View {
     @ObservedObject var p: Permissions
-    let done: () -> Void
-    @State private var page = 0
+    // `SetupPage` is a test aid for screenshots.
+    @State private var page = UserDefaults.standard.integer(forKey: "SetupPage")
+    @State private var picked = Set(WidgetPrefs.general.map(\.id)).subtracting(["clipboard"])
+    @State private var bar = true
+    @State private var atLogin = true
+    private let last = 4
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
+            Group {
                 switch page {
                 case 0:
                     VStack(spacing: 14) {
                         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
                         Text("Welcome to DockWings").font(.system(size: 24, weight: .bold))
-                        Text("Quiet widgets in the empty space beside your Dock: music, Claude Code, reminders, weather and more. They only show up when they have something to say.")
+                        Text("Quiet widgets in the empty space beside your Dock. You pick which ones, and they only show up when they have something to say.")
                             .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 380)
                     }
                 case 1:
                     VStack(alignment: .leading, spacing: 10) {
+                        Text("Choose widgets").font(.system(size: 20, weight: .bold))
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(WidgetPrefs.general, id: \.id) { choice($0) }
+                                Text("Integrations").font(.system(size: 15, weight: .semibold)).padding(.top, 10)
+                                ForEach(WidgetPrefs.integrations, id: \.id) { choice($0) }
+                            }
+                        }
+                    }
+                case 2:
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Dock style").font(.system(size: 20, weight: .bold))
+                        DockStylePicker(bar: $bar).labelsHidden()
+                    }
+                case 3:
+                    VStack(alignment: .leading, spacing: 10) {
                         Text("Permissions").font(.system(size: 20, weight: .bold))
-                        PermissionRows(p: p)
+                        PermissionRows(p: p) { picked.contains($0) }
                     }
                 default:
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Extras").font(.system(size: 20, weight: .bold))
-                        ExtraRows(p: p)
+                        Text("Last things").font(.system(size: 20, weight: .bold))
+                        if picked.contains("job") { ShellHookRow() }
+                        Row(symbol: "power", title: "Open at login", detail: "Start DockWings when you log in.") {
+                            Toggle("", isOn: $atLogin).toggleStyle(.switch).labelsHidden()
+                        }
+                        Text("Open DockWings again from Spotlight to get to Settings.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -218,26 +307,52 @@ struct SetupView: View {
 
             HStack {
                 HStack(spacing: 6) {
-                    ForEach(0..<3) { Circle().fill($0 == page ? Color.primary : Color.secondary.opacity(0.3)).frame(width: 6, height: 6) }
+                    ForEach(0...last, id: \.self) { Circle().fill($0 == page ? Color.primary : Color.secondary.opacity(0.3)).frame(width: 6, height: 6) }
                 }
                 Spacer()
                 if page > 0 { Button("Back") { withAnimation(.smooth) { page -= 1 } } }
-                Button(page == 2 ? "Done" : "Continue") {
-                    if page == 2 { done() } else { withAnimation(.smooth) { page += 1 } }
+                Button(page == last ? "Done" : "Continue") {
+                    if page == last { finish() } else { withAnimation(.smooth) { page += 1 } }
                 }
                 .keyboardShortcut(.defaultAction)
             }
             .padding(20)
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 520, height: 520)
         .onAppear { p.refresh() }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in p.refresh() }
     }
+
+    private func choice(_ widget: WidgetPrefs.Widget) -> some View {
+        Row(symbol: widget.symbol, title: widget.name, detail: widget.detail) {
+            Toggle("", isOn: Binding(get: { picked.contains(widget.id) },
+                                     set: { if $0 { picked.insert(widget.id) } else { picked.remove(widget.id) } }))
+                .toggleStyle(.switch).controlSize(.small).labelsHidden()
+        }
+    }
+
+    private func finish() {
+        let defaults = UserDefaults.standard
+        for widget in WidgetPrefs.all { defaults.set(!picked.contains(widget.id), forKey: WidgetPrefs.key(widget.id)) }
+        defaults.set(bar, forKey: "Bar")
+        defaults.set(true, forKey: "SetUpDone")
+        if picked.contains("claude") { p.setClaude(true) }
+        // With the launch agent, launchd starts its own copy and this one quits.
+        if atLogin { p.setLogin(true) }
+        if !atLogin || Launcher.underLaunchd { restart() }
+    }
 }
 
-/// Settings: widgets, permissions, extras.
+/// Settings: widgets, Dock, permissions, extras.
 struct SettingsView: View {
     @ObservedObject var p: Permissions
+    @AppStorage("Bar") private var bar = true
+    @AppStorage("reposFolder") private var repos: String?
+    @AppStorage(WidgetPrefs.key("claude")) private var claudeOff = false
+    @AppStorage(WidgetPrefs.key("wanikani")) private var wanikaniOff = false
+    @AppStorage(WidgetPrefs.key("job")) private var jobOff = false
+    private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    private let hasTide = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Music.tideID) != nil
 
     var body: some View {
         Form {
@@ -245,16 +360,35 @@ struct SettingsView: View {
                 ForEach(WidgetPrefs.all, id: \.id) { widget in
                     WidgetToggle(id: widget.id, name: widget.name, symbol: widget.symbol)
                 }
-                LyricsToggle()
+                if hasTide { LyricsToggle() }
             }
-            Section("Notch") { NotchToggles() }
+            Section("Dock") { DockStylePicker(bar: $bar) }
+            Section("Notch") { NotchToggles(claude: !claudeOff) }
             Section("Buddy") { BuddyRows() }
-            Section("WaniKani") { WaniKaniTokenRow() }
+            if !wanikaniOff { Section("WaniKani") { WaniKaniTokenRow() } }
             Section("Permissions") { PermissionRows(p: p) }
-            Section("Extras") { ExtraRows(p: p) }
+            Section("Extras") {
+                if !jobOff { ShellHookRow() }
+                Row(symbol: "folder.badge.questionmark", title: "Warn about uncommitted work",
+                    detail: repos.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Pick the folder your git projects are in.") {
+                    HStack {
+                        if repos != nil { Button("Off") { repos = nil }.controlSize(.small) }
+                        Button("Choose…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = true
+                            panel.canChooseFiles = false
+                            if panel.runModal() == .OK { repos = panel.url?.path }
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                Row(symbol: "power", title: "Open at login", detail: "Start DockWings when you log in.") {
+                    Toggle("", isOn: Binding(get: { p.loginItem }, set: { p.setLogin($0) })).toggleStyle(.switch).labelsHidden()
+                }
+            }
             Section {
                 HStack {
-                    Text("DockWings 0.1").foregroundStyle(.secondary)
+                    Text("DockWings \(version)").foregroundStyle(.secondary)
                     Spacer()
                     Button("Quit DockWings") { NSApp.terminate(nil) }
                 }
@@ -281,7 +415,11 @@ private struct WidgetToggle: View {
     }
 
     var body: some View {
-        Toggle(isOn: Binding(get: { !off }, set: { off = !$0 })) {
+        Toggle(isOn: Binding(get: { !off }, set: {
+            off = !$0
+            // Claude Code's hooks come and go with its widget.
+            if id == "claude" { ClaudeHooks.set($0) }
+        })) {
             Label(name, systemImage: symbol)
         }
     }
@@ -293,14 +431,28 @@ final class Windows {
     private let permissions = Permissions()
     private var window: NSWindow?
 
-    func showSetup() {
-        show(title: "Welcome", SetupView(p: permissions) { [weak self] in
-            UserDefaults.standard.set(true, forKey: "SetUpDone")
-            self?.window?.close()
-        })
+    private var closing: NSObjectProtocol?
+
+    func showSetup() { show(title: "Welcome", SetupView(p: permissions)) }
+
+    func showSettings() {
+        show(title: "DockWings Settings", SettingsView(p: permissions))
+        let before = Self.choices()
+        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let token = self?.closing { NotificationCenter.default.removeObserver(token) }
+                let after = Self.choices()
+                guard after.on != before.on || after.bar != before.bar else { return }
+                if before.bar, !after.bar { DockSpacers.remove() }
+                restart()
+            }
+        }
     }
 
-    func showSettings() { show(title: "DockWings Settings", SettingsView(p: permissions)) }
+    /// What needs a restart to take effect.
+    private static func choices() -> (on: [Bool], bar: Bool) {
+        (WidgetPrefs.all.map { WidgetPrefs.on($0.id) }, UserDefaults.standard.object(forKey: "Bar") as? Bool ?? true)
+    }
 
     private func show<V: View>(title: String, _ view: V) {
         window?.close()
@@ -414,11 +566,14 @@ private struct NotchToggles: View {
     @AppStorage("notchAlerts") private var alerts = true
     @AppStorage("notchHUD") private var hud = true
     @AppStorage("claudeApprovals") private var approvals = true
+    let claude: Bool
 
     var body: some View {
         Toggle(isOn: $alerts) { Label("Alerts in the notch", systemImage: "rectangle.topthird.inset.filled") }
         Toggle(isOn: $hud) { Label("Volume and brightness in the notch", systemImage: "speaker.wave.2") }
-        Toggle(isOn: $approvals) { Label("Allow or deny Claude Code from the notch", systemImage: "checkmark.shield") }
+        if claude {
+            Toggle(isOn: $approvals) { Label("Allow or deny Claude Code from the notch", systemImage: "checkmark.shield") }
+        }
     }
 }
 

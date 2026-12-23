@@ -28,6 +28,7 @@ final class Todos: ObservableObject {
             upcoming = items
             return
         }
+        guard WidgetPrefs.on("todo") else { return }
         store.requestFullAccessToReminders { granted, _ in
             Task { @MainActor in
                 self.denied = !granted

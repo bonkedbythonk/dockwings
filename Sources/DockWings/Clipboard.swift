@@ -34,6 +34,7 @@ final class Clipboard: ObservableObject {
             recent = true
             return
         }
+        guard WidgetPrefs.on("clipboard") else { return }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification,
                                                           object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication

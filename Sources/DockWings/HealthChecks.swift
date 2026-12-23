@@ -7,7 +7,7 @@
 // - what keeps the Mac awake: power assertions that stop idle sleep, by process;
 // - forgotten dev servers: TCP ports your own command-line processes listen
 //   on (`lsof`), with the folder they run in and since when;
-// - uncommitted work: git repositories under ~/Documents/randomcode whose
+// - uncommitted work: git repositories under the folder picked in Settings whose
 //   changed files haven't been touched for a day (Health only names ones
 //   worked on in the last two weeks; older ones are on purpose).
 // System processes (/System, /usr) and app bundles don't count as servers or
@@ -130,10 +130,11 @@ enum HealthChecks {
         }
     }
 
-    /// Repositories under ~/Documents/randomcode (four levels down at most)
+    /// Repositories under the picked folder (four levels down at most)
     /// with uncommitted changes, and how long since a changed file was touched.
     nonisolated static func staleRepos() -> [Repo] {
-        let root = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Documents/randomcode")
+        guard let folder = UserDefaults.standard.string(forKey: "reposFolder") else { return [] }
+        let root = URL(fileURLWithPath: folder)
         var repos: [URL] = []
         let skip: Set<String> = ["node_modules", ".build", "build", "DerivedData", "Packages", ".venv"]
         func walk(_ dir: URL, _ depth: Int) {

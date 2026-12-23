@@ -10,27 +10,9 @@
   </p>
 </div>
 
-<img src="docs/screenshots/demo-a.png" alt="DockWings in the Dock: file shelf, CPU warning, Claude Code, latest screenshot, camera and microphone in use">
 <img src="docs/screenshots/demo-b.png" alt="DockWings in the Dock: file shelf, music, latest screenshot, clipboard">
-<p align="center"><img src="docs/screenshots/notch.png" alt="Notch card: a Claude Code session wants to run swift build" width="350"></p>
 
-## What it does
-
-DockWings stretches the Dock edge to edge and fills it with small widgets ("wings") on either side of your apps: just text and icons, which turn dark on bright wallpapers. On a Mac with a notch, the playing track and alerts live in the notch.
-
-To stretch the Dock, DockWings pads it with blank spacer tiles. If you'd rather keep a normal Dock with the wings in the empty strips beside it, run `defaults write local.dockwings Bar -bool NO`, restart DockWings, and drag the blank tiles out of the Dock.
-
-- **Music**: now playing (in the notch, or the Dock without one) from [Tide](https://github.com/bonkedbythonk/tide), Music or Spotify, with controls. Swipe sideways to seek or skip. With Tide the drawer adds search, lyrics and the queue.
-- **Claude Code**: which sessions are working, waiting for you or done.
-- **WaniKani**: reviews and lessons waiting, with reviews right in the drawer. Needs your own API token.
-- **Reminders**: what's overdue or due today; the drawer has the full list and adds new ones.
-- **File shelf**: drop files on it to keep them at hand, drag them out again.
-- **Weather, batteries** (Mac, AirPods and more), **clipboard history**, the **latest screenshot or download**, **finished terminal commands**, and which app is using the **microphone or camera**.
-- **Mac health**: shows only when something is wrong: an app using too much CPU or memory, an app not responding (Force Quit), low disk space, a hot Mac, a dev server left running (Stop), or recent work not committed for a day.
-- **Notch**: on Macs with a notch, alerts grow out of it: the playing track, Claude Code needing you (allow or deny from there), AirPods and power changes, downloads, and the volume and brightness keys in place of the system HUD. Each part can be turned off in Settings.
-- **Buddy**: an optional Shimeji character that walks along the Dock. Find characters in Settings, Buddy (search itch.io, or import a zip, rar, 7z or folder). Ctrl+Option+B shows or hides them.
-
-Swipe up or down on a wing for more pages when there isn't room for everything. Only widgets with something to show take space.
+DockWings puts small widgets ("wings") in the empty space on either side of your Dock: just text and icons, which turn dark on bright wallpapers. You pick which ones you want, and each takes space only when it has something to show.
 
 ## Install
 
@@ -42,16 +24,49 @@ curl -fsSL https://raw.githubusercontent.com/bonkedbythonk/dockwings/main/Script
 
 Run the same line again to update.
 
-The first launch walks you through the permissions: Accessibility (to find exactly where the Dock is), Screen Recording (to pick light or dark text from what's behind the wings), Reminders and Location, each optional. It can also add the Claude Code hooks and the terminal hook, and start DockWings at login. Open DockWings again from Spotlight or Finder to get back to Settings.
-
-DockWings isn't signed with a developer certificate, so macOS may ask for Accessibility and Screen Recording again after an update. Turn DockWings off and on in System Settings, Privacy & Security if a widget stops working after one.
-
 <details>
 <summary>Installing by hand</summary>
 
 Download `DockWings.zip` from [Releases](https://github.com/bonkedbythonk/dockwings/releases) and move DockWings to Applications. It isn't notarized, so macOS blocks the first launch: open it once, then go to System Settings > Privacy & Security and click **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/DockWings.app`.
 
 </details>
+
+DockWings isn't signed with a developer certificate, so macOS may ask for Accessibility and Screen Recording again after an update. Turn DockWings off and on in System Settings, Privacy & Security if a widget stops working after one.
+
+## First launch
+
+<img src="docs/screenshots/setup.png" alt="Setup: choosing widgets" width="420">
+
+Setup asks which widgets you want, which Dock style, and only the permissions those need. Nothing on your Mac changes until you finish it. Open DockWings again from Spotlight or Finder to get to Settings.
+
+**Dock style.** *Stretched* (the default) pads the Dock edge to edge with blank spacer tiles and puts the widgets inside it, restarting the Dock when the number of tiles changes. *Normal* leaves your Dock alone and puts the widgets beside it.
+
+## Widgets
+
+- **Music**: now playing from Music or Spotify, with controls, in the notch or the Dock. Swipe sideways to seek or skip.
+- **Weather**, **Reminders** (what's due; the drawer lists all and adds new ones), **batteries** (Mac, AirPods and more).
+- **Latest screenshot or download**, **clipboard history**, a **file shelf** you drop files on.
+- **Mac health**: shows only when something is wrong: an app using too much CPU or memory or not responding, low disk space, a hot Mac, a dev server left running, or (if you pick a folder) work not committed for a day.
+- **Microphone and camera**: which app is using them.
+- **Notch**: on Macs with one, alerts grow out of it: the playing track, AirPods and power changes, downloads, and volume and brightness in place of the system overlay. Each can be turned off.
+- **Buddy**: an optional Shimeji character that walks along the Dock. Find characters in Settings, or import a zip, rar, 7z or folder. Ctrl+Option+B shows or hides them.
+
+Swipe up or down on a wing for more pages when there isn't room for everything.
+
+## Integrations
+
+All off unless you pick them.
+
+- **Claude Code**: which sessions are working, waiting for you or done; allow or deny from the notch. Adds hooks to `~/.claude/settings.json`.
+- **WaniKani**: reviews and lessons, done right in the drawer. Needs your own API token.
+- **Finished commands**: long terminal commands. Needs one line in `~/.zshrc`, copied from setup.
+- **[Tide](https://github.com/bonkedbythonk/tide)**: if it's your player, the music drawer adds search, lyrics and the queue.
+
+## Uninstall
+
+1. In Settings, choose the *Normal* Dock style (removes the spacer tiles), switch off Claude Code (removes its hooks) and Open at login, then close Settings.
+2. Open Settings again and quit DockWings.
+3. Delete DockWings from Applications. If you added the line to `~/.zshrc`, remove it.
 
 ## Disclaimer
 

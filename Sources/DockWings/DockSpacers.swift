@@ -139,6 +139,11 @@ enum DockSpacers {
         rewrite(next)
     }
 
+    /// Takes every spacer run out again (switching to a normal Dock).
+    static func remove() {
+        if current() != Spacers(left: 0, right: 0) { rewrite(Spacers(left: 0, right: 0)) }
+    }
+
     struct Spacers: Equatable {
         var left: Int
         var right: Int

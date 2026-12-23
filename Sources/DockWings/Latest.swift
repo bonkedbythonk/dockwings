@@ -27,6 +27,7 @@ final class Latest: ObservableObject {
             thumbnail = NSImage(contentsOf: item!.url)
             return
         }
+        guard WidgetPrefs.on("latest") else { return }
         for folder in [shotsFolder, home.appendingPathComponent("Downloads")] { watch(folder) }
         scan()
     }

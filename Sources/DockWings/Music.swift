@@ -98,7 +98,7 @@ final class Music: ObservableObject {
     private var scripts: [String: NSAppleScript] = [:]
     private var tide: [AnyHashable: Any] = [:]
 
-    private static let tideID = "local.music-sample"
+    static let tideID = "local.music-sample"
     private static let tideState = Notification.Name("local.tide.nowPlaying")
     private static let tideCommand = Notification.Name("local.tide.command")
 
@@ -107,6 +107,7 @@ final class Music: ObservableObject {
             demo == "cycle" ? runDemoCycle() : setDemo(demo == "a" ? 0 : 1, playing: demo == "a")
             return
         }
+        guard WidgetPrefs.on("music") else { return }
         DistributedNotificationCenter.default().addObserver(forName: Self.tideState, object: nil, queue: .main) { [weak self] note in
             let info = note.userInfo ?? [:]
             MainActor.assumeIsolated {

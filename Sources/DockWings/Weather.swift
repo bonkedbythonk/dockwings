@@ -43,6 +43,7 @@ final class Weather: NSObject, ObservableObject, CLLocationManagerDelegate {
                      ("16:00", 10, "cloud.rain.fill", 80), ("17:00", 9, "cloud.rain.fill", 60), ("18:00", 8, "cloud.moon.fill", 30)]
             return
         }
+        guard WidgetPrefs.on("weather") else { return }
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyThreeKilometers
         location.requestWhenInUseAuthorization()

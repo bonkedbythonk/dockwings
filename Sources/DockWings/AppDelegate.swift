@@ -13,18 +13,18 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let music = Music()
-    private let todos = Todos()
+    private lazy var music = Music()
+    private lazy var todos = Todos()
     private let shelf = Shelf()
     private let pointer = Pointer()
     private let plan = WingPlan()
-    private let claude = ClaudeStatus()
-    private let weather = Weather()
-    private let batteries = Batteries()
-    private let clipboard = Clipboard()
-    private let latest = Latest()
-    private let jobs = Jobs()
-    private let wanikani = WaniKani.shared
+    private lazy var claude = ClaudeStatus()
+    private lazy var weather = Weather()
+    private lazy var batteries = Batteries()
+    private lazy var clipboard = Clipboard()
+    private lazy var latest = Latest()
+    private lazy var jobs = Jobs()
+    private lazy var wanikani = WaniKani.shared
     private let downloads = Downloads()
 
     private var musicPanel: StripPanel!
@@ -69,14 +69,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening DockWings again (Spotlight, Finder) shows Settings.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        windows.showSettings()
+        if UserDefaults.standard.bool(forKey: "SetUpDone") { windows.showSettings() } else { windows.showSetup() }
         return true
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installEditMenu()
+        // First run: only the setup window. Finishing it restarts DockWings, so
+        // no permission prompt or Dock change happens before the user chose.
+        if Config.demo == nil && !UserDefaults.standard.bool(forKey: "SetUpDone") {
+            windows.showSetup()
+            return
+        }
         Hotkey.install()
-        if Config.demo == nil && !UserDefaults.standard.bool(forKey: "SetUpDone") { windows.showSetup() }
         // Keep the Claude Code hooks pointing at wherever this copy lives.
         if ClaudeHooks.installed { ClaudeHooks.set(true) }
         DistributedNotificationCenter.default().addObserver(forName: .init("local.dockwings.reopen"), object: nil, queue: .main) { _ in

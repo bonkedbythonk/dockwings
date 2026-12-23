@@ -177,6 +177,7 @@ final class WaniKani: ObservableObject {
             startRotation()
             return
         }
+        guard WidgetPrefs.on("wanikani") else { return }
         pool = (try? JSONDecoder().decode([WKItem].self, from: Data(contentsOf: Self.poolFile))) ?? []
         rotate()
         startRotation()

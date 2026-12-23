@@ -36,6 +36,7 @@ final class Batteries: ObservableObject {
                      BatteryItem(id: "pods", name: "AirPods Pro", symbol: "airpods", percent: 62)]
             return
         }
+        guard WidgetPrefs.on("batteries") else { return }
         connected = Self.connectedDevices()
         refresh()
         if let source = IOPSNotificationCreateRunLoopSource({ _ in
